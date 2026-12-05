@@ -14,7 +14,11 @@ export const KEYS = {
   mdLn: 'mdprev-md-ln',
   mdEds: 'mdprev-md-eds',
   mdTabs: 'mdprev-md-tabs',
+  takeOver: 'mdprev-take-over',
   mdTabId: 'mdprev-md-tab', // id tab mà mdprev-md đang là bản gương của
+  mdRead: 'mdprev-md-read', // vị trí đọc theo tab: { [tabId]: { l: dòng nguồn, f: phần đi qua khối, k: dấu tài liệu } } (lib/studio/read-store.ts)
+  mdNoted: 'mdprev-md-noted', // id các tab có highlight/ghi chú (mảng JSON); dữ liệu ở IndexedDB `mdprev-md-notes` (lib/studio/notes/store.ts)
+  mdPsize: 'mdprev-md-psize', // Preview size của bản xem: 's' | 'm' | 'l' (thiếu = 'm'); Zen Read theo Size của menu Zen (mdZen), không theo khoá này
   mdBase: 'mdprev-md-base',
   mdUi: 'mdprev-md-ui',
   insp: 'mdprev-insp',

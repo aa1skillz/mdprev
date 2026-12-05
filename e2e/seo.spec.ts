@@ -4,6 +4,12 @@ import { exportMenu, openInspector, publicPages } from './helpers';
 
 const PUBLIC = publicPages();
 const APP = ['/app/', '/app/inspect/', '/app/preview/', '/app/presenter/'];
+const UPDATED_COPY: Record<string, [title: string, description: string]> = {
+  '/': ['mdprev — Online Markdown Editor & Viewer', 'Write and preview Markdown in your browser without uploads. Read in Zen, present slides and export to Word, PDF, EPUB and more. Install to work offline.'],
+  '/skill-inspector/': ['Agent Skill Inspector & SKILL.md Validator | mdprev', 'Check SKILL.md frontmatter, references and estimated token cost in your browser. Open a local ZIP without uploading it, or fetch files from GitHub.'],
+  '/features/': ['Markdown Editing, Zen and Export Features | mdprev', 'Write or read in Zen, present with a separate presenter window, and export Markdown as Word, EPUB, PDF, HTML, LaTeX or TextPack.'],
+  '/guides/markdown-to-pdf-word-and-slides/': ['Export Markdown to PDF, Word, EPUB and More | mdprev', 'Choose an export format for your Markdown: PDF with contents, Word, HTML, EPUB, LaTeX, TextPack or slides. Files are created in your browser.'],
+};
 
 test.describe('SEO: sitemap, robots, CSP', () => {
   test('sitemap.xml liệt kê đúng các trang công khai đã dựng (mọi trang ngoài /app/), không có /app/*', async ({ request }) => {
@@ -97,29 +103,39 @@ test.describe('SEO: từng trang công khai', () => {
       await page.goto(path);
       const title = await page.title();
       expect(title.length).toBeGreaterThan(10);
-      expect(title.length).toBeLessThanOrEqual(70);
+      expect(title.length).toBeLessThanOrEqual(60);
       const desc = (await page.locator('meta[name="description"]').getAttribute('content'))!;
       expect(desc.length).toBeGreaterThanOrEqual(50);
-      expect(desc.length).toBeLessThanOrEqual(175);
+      expect(desc.length).toBeLessThanOrEqual(155);
+      if (UPDATED_COPY[path]) expect([title, desc]).toEqual(UPDATED_COPY[path]);
       expect(new URL((await page.locator('link[rel="canonical"]').getAttribute('href'))!).pathname).toBe(path);
       await expect(page.locator('meta[name="robots"]')).toHaveCount(0);
       for (const sel of ['meta[property="og:title"]', 'meta[property="og:description"]', 'meta[property="og:url"]', 'meta[name="twitter:card"]']) {
         await expect(page.locator(sel)).toHaveCount(1);
       }
+      await expect(page.locator('meta[property="og:title"]')).toHaveAttribute('content', title);
+      await expect(page.locator('meta[property="og:description"]')).toHaveAttribute('content', desc);
+      await expect(page.locator('meta[property="og:site_name"]')).toHaveAttribute('content', 'mdprev');
       // ảnh chung /og.png hoặc ảnh riêng của trang /og-<tên>.png (sinh bằng tools/make-og.cjs --pages)
       const og = (await page.locator('meta[property="og:image"]').getAttribute('content'))!;
       expect(og).toMatch(/^https?:\/\/.+\/og(-[a-z0-9-]+)?\.png$/);
+      if (path === '/guides/markdown-to-pdf-word-and-slides/') expect(new URL(og).pathname).toBe('/og-guide.png');
       const img = await request.get(new URL(og).pathname);
       expect(img.ok(), og).toBe(true);
       const ib = await img.body();
       expect([ib.readUInt32BE(16), ib.readUInt32BE(20)], og).toEqual([1200, 630]);
-      expect(await page.locator('h1').count()).toBeGreaterThanOrEqual(1);
+      await expect(page.locator('h1')).toHaveCount(1);
       await expect(page.locator('html')).toHaveAttribute('lang', 'en');
 
       const blocks = await page.locator('script[type="application/ld+json"]').allTextContents();
+      const structured = blocks.map((raw) => JSON.parse(raw) as { '@context': string; '@type': string; mainEntity?: { name: string; acceptedAnswer: { text: string } }[] });
+      if (path === '/' || path === '/skill-inspector/') {
+        expect(structured.filter((data) => data['@type'] === 'WebApplication')).toEqual([
+          expect.objectContaining({ name: 'mdprev', alternateName: ['md prev', 'md preview'], description: desc }),
+        ]);
+      }
       const bodyText = await page.locator('body').innerText();
-      for (const raw of blocks) {
-        const data = JSON.parse(raw) as { '@context': string; '@type': string; mainEntity?: { name: string; acceptedAnswer: { text: string } }[] };
+      for (const data of structured) {
         expect(data['@context']).toBe('https://schema.org');
         expect(data['@type']).toBeTruthy();
         // FAQPage chỉ hợp lệ khi đúng hỏi đáp đó hiện trên trang

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_CLOSED, MAX_TABS, activate, activateIndex, activateOffset, closeTab, displayNames, getActive, initialState, isChangedVsFile, isPristine, makeTab, moveTab, openTab, renameTab, reopenClosed, restore, midCut, toMeta } from '../src/lib/studio/tabs';
+import { MAX_CLOSED, MAX_TABS, activate, activateIndex, activateOffset, closeTab, displayNames, getActive, initialState, isChangedVsFile, isPristine, makeTab, moveTab, openTab, renameTab, reopenClosed, restore, midCut, toMeta, updateTab } from '../src/lib/studio/tabs';
 
 const doc = (text: string, name = '') => makeTab({ text, name });
 const opened = (s: ReturnType<typeof initialState>, text: string) => { const r = openTab(s, { text }); expect(r.id).not.toBeNull(); return r.state; };
@@ -67,6 +67,16 @@ describe('closeTab / reopenClosed', () => {
     r = reopenClosed(r.state); expect(getActive(r.state).text).toBe('c');
     expect(reopenClosed(r.state).id).toBeNull();
     const e = initialState(); expect(closeTab(openTab(e, { text: 'x' }).state, openTab(e, { text: 'x' }).state.activeId).closed).toHaveLength(1);
+  });
+  it('mở lại theo id giữ nguyên các tab đã đóng khác và thời điểm chỉnh sửa', () => {
+    const first = makeTab({ text: 'same', name: 'README.md', updatedAt: 123 });
+    let s = opened(initialState(first), 'other');
+    s = updateTab(s, first.id, { text: first.text, view: 'pv', top: 240 });
+    s = closeTab(s, first.id);
+    s = closeTab(s, s.activeId);
+    const r = reopenClosed(s, first.id);
+    expect(getActive(r.state)).toMatchObject({ id: first.id, updatedAt: 123, view: 'pv', top: 240 });
+    expect(r.state.closed.map((t) => t.text)).toEqual(['other']);
   });
   it('mở lại khi chỉ còn một tab rỗng thì thay tab rỗng đó', () => {
     let s = initialState(doc('a')); s = closeTab(s, s.activeId);

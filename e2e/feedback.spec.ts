@@ -1,6 +1,7 @@
+import { enterZen } from './helpers';
 import { devices, expect, test, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import { ready, newDocument, seedSample } from './helpers';
+import { ready, newDocument, openPhoneOutput, seedSample, viewTab } from './helpers';
 
 /** Đợt sửa theo feedback của hai agent độc lập (2026-11-15): mỗi test canh một lỗi đã tái hiện được. */
 const phone = devices['iPhone 13'];
@@ -21,19 +22,15 @@ test('Inspector trên điện thoại (isMobile) không tràn ngang ở 390 và 
   }
 });
 
-// Đổi hợp đồng (2026-11-18): khung tĩnh không còn dựng sẵn bài mẫu cắt ngắn và dải `.sf-cta` ("A quiet Markdown editor…"), nên không còn gì để
-// trơ [^1]; thay vào đó là thẻ chào trên tờ giấy trống. Test này giữ ý cũ: khung có lời mời viết và bấm là nạp editor.
 test('trang chủ: khung tĩnh là tờ giấy trống có thẻ chào (không bài mẫu dựng sẵn), bấm Start writing là nạp editor', { tag: '@firstvisit' }, async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/');
-  const pv = page.locator('.sf-pv');
-  await expect(pv).toBeVisible();
-  expect(await pv.evaluate((e) => e.textContent ?? '')).not.toContain('[^');
-  await expect(page.locator('.studio-facade .welcome')).toContainText(/Write\. Preview\.\s*Inspect\./);
-  await expect(page.locator('.studio-facade')).not.toContainText('Better meetings');
+  await expect(page.locator('.studio-facade .wc-title')).toHaveText('Write in Markdown. See it take shape.', { useInnerText: true });
+  await expect(ta(page)).toHaveCount(0);
   await page.getByRole('button', { name: /Start writing/ }).click();
   await expect(page.locator('.pv[data-studio=ready], html[data-studio=ready]').first()).toBeAttached();
   await expect(ta(page)).toBeVisible();
+  await expect(ta(page)).toHaveValue('');
 });
 
 test('New mở tab mới không hỏi, chữ cũ ở lại tab của nó', async ({ page }) => {
@@ -101,31 +98,41 @@ test('điện thoại: khách mới vào Edit và thấy thẻ chào, người �
   const p1 = await a.newPage();
   await p1.goto('/app/');
   await ready(p1);
-  await expect(p1.getByRole('button', { name: 'Edit', exact: true })).toHaveAttribute('aria-pressed', 'true');
-  await expect(p1.locator('.pv .welcome')).toBeVisible();
+  const entry = p1.locator('.pv .welcome');
+  await expect(entry).toBeVisible();
+  await entry.getByRole('button', { name: 'Start writing', exact: true }).tap();
+  await expect(ta(p1)).toBeFocused();
+  await p1.locator('.pv-keys-done').tap();
+  await expect(p1.locator('.pv')).toHaveAttribute('data-sview', 'src');
   await a.close();
   const b = await browser.newContext(phone);
   await b.addInitScript(() => { try { localStorage.setItem('mdprev-md', '# mine\n'); } catch { /* bỏ qua */ } });
   const p2 = await b.newPage();
   await p2.goto('/app/');
   await ready(p2);
-  await expect(p2.getByRole('button', { name: 'Edit', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(p2.locator('.pv')).toHaveAttribute('data-sview', 'src');
   await expect(p2.locator('.pv .welcome')).toHaveCount(0);
   await b.close();
 });
 
 test('điện thoại: nút thanh trạng thái cao ≥44px, chạm vào mép đúng nút', async ({ browser }) => {
   const ctx = await browser.newContext({ ...phone, viewport: { width: 390, height: 844 } });
+  await seedSample(ctx);
   const page = await ctx.newPage();
   await page.goto('/app/');
   await ready(page);
-  for (const name of ['changes', /No issues/]) {
-    const b = page.locator('.pv-mode').getByRole('button', { name });
+  const outline = page.getByRole('button', { name: 'Outline', exact: true });
+  for (const name of ['History', 'Checks']) {
+    await outline.click();
+    const b = page.getByRole('tab', { name });
     const r = (await b.boundingBox())!;
-    expect(r.height).toBeGreaterThanOrEqual(44);
+    expect(Math.min(r.width, r.height)).toBeGreaterThanOrEqual(44);
     for (const [x, y] of [[r.x + 2, r.y + 2], [r.x + r.width - 2, r.y + r.height - 2]] as const) {
-      expect(await page.evaluate(([px, py]) => { const el = document.elementFromPoint(px!, py!); return !!el?.closest('.pv-modebtn'); }, [x, y])).toBe(true);
+      expect(await b.evaluate((el, [px, py]) => el.contains(document.elementFromPoint(px!, py!)), [x, y])).toBe(true);
     }
+    await b.click();
+    await expect(b).toHaveAttribute('aria-selected', 'true');
+    await page.getByRole('button', { name: 'Close Inspector' }).click();
   }
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await ctx.close();
@@ -154,6 +161,20 @@ test('skip link đưa focus vào ô soạn', async ({ page }) => {
   await expect(ta(page)).toBeFocused();
 });
 
+test('skip link ở 1440px giữ nguyên chế độ Read', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/app/');
+  await ready(page);
+  const read = viewTab(page, 'Read');
+  await read.click();
+  await expect(ta(page)).toBeHidden();
+  const link = page.getByRole('link', { name: 'Skip to editor' });
+  await link.focus();
+  await page.keyboard.press('Enter');
+  await expect(read).toHaveAttribute('aria-pressed', 'true');
+  await expect(ta(page)).toBeHidden();
+});
+
 test('menu File: Reopen closed tab đưa lại tài liệu vừa đóng (Alt+W rồi mở lại)', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/app/');
@@ -176,7 +197,7 @@ test('điện thoại, trang chủ: "Start writing" vào Edit và focus ô soạ
   await page.goto('/');
   await page.getByRole('button', { name: /Start writing/ }).click();
   await expect(ta(page)).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Edit', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.pv')).toHaveAttribute('data-sview', 'src');
   await expect(ta(page)).toBeFocused();
   await ctx.close();
 });
@@ -205,7 +226,7 @@ test('Zen mở ở mặt Read, giữ đúng chỗ đang soạn, Alt+V quay lại
   await ready(page);
   const at = doc.indexOf('Paragraph of section 30') + 5;
   await ta(page).evaluate((t: HTMLTextAreaElement, p) => { t.focus(); t.setSelectionRange(p, p); }, at);
-  await page.getByRole('button', { name: 'Zen', exact: true }).click();
+  await enterZen(page);
   await expect(page.locator('.zc-mode button[aria-pressed=true]')).toHaveText('Read');
   const h = page.locator('.pv-out .md-doc [data-line]', { hasText: 'section 30' }).first();
   await expect(h).toBeInViewport({ timeout: 5000 });
@@ -221,7 +242,7 @@ for (const scheme of ['light', 'dark'] as const) {
     const page = await ctx.newPage();
     await page.goto('/app/');
     await ready(page);
-    await page.getByRole('button', { name: 'Zen', exact: true }).click();
+    await enterZen(page);
     await page.mouse.move(900, 300);
     await page.getByRole('button', { name: 'Zen settings' }).click();
     await expect(page.getByRole('group', { name: 'Zen settings' })).toBeVisible();
@@ -233,10 +254,11 @@ for (const scheme of ['light', 'dark'] as const) {
 test('điện thoại 390 và 320px: bảng cài đặt Zen nằm trọn trong màn hình, không tràn ngang', async ({ browser }) => {
   for (const [w, h] of [[390, 844], [320, 640]] as const) {
     const ctx = await browser.newContext({ ...phone, viewport: { width: w, height: h } });
+    await seedSample(ctx);
     const page = await ctx.newPage();
     await page.goto('/app/');
     await ready(page);
-    await page.getByRole('button', { name: 'Zen', exact: true }).tap();
+    await enterZen(page, { touch: true });
     await page.locator('.zc-more').tap();
     await expect(page.locator('.zc-menu')).toBeVisible();
     const m = await page.locator('.zc-menu').boundingBox();
@@ -305,6 +327,12 @@ test('điện thoại: không còn nút Split, nút ? và ký hiệu ⌘; nút t
     await expect(page.getByRole('button', { name: 'Keyboard shortcuts' })).toBeHidden();
     await expect(page.locator('.appbar-search .ic-cmd')).toBeHidden();
     await expect(page.locator('.appbar-search .ic-find')).toBeVisible();
+    await page.locator('.pv .welcome').getByRole('button', { name: 'Start writing', exact: true }).tap();
+    await page.locator('.pv-keys-done').tap();
+    await expect(page.locator('.appbar-search')).toBeHidden();
+    await page.getByRole('button', { name: 'File menu' }).tap();
+    await page.getByRole('button', { name: 'Commands (Palette)', exact: true }).tap();
+    await expect(page.getByRole('textbox', { name: 'Command palette' })).toBeFocused();
     expect(await page.evaluate(() => document.documentElement.scrollWidth), `scrollWidth ở ${w}px`).toBeLessThanOrEqual(w);
     await ctx.close();
   }
@@ -312,10 +340,11 @@ test('điện thoại: không còn nút Split, nút ? và ký hiệu ⌘; nút t
 
 test('Zen trên điện thoại: không hiện gợi ý phím Alt/Ctrl', async ({ browser }) => {
   const ctx = await browser.newContext({ ...phone, viewport: { width: 390, height: 844 } });
+  await seedSample(ctx);
   const page = await ctx.newPage();
   await page.goto('/app/');
   await ready(page);
-  await page.getByRole('button', { name: 'Zen', exact: true }).tap();
+  await enterZen(page, { touch: true });
   await page.locator('.zc-more').tap();
   await expect(page.locator('.zc-menu')).toBeVisible();
   await expect(page.locator('.zc-hint')).toBeHidden();
@@ -363,7 +392,7 @@ test('Zen: Esc đóng bảng cài đặt trước, lần Esc thứ hai mới tho
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/app/');
   await ready(page);
-  await page.getByRole('button', { name: 'Zen', exact: true }).click();
+  await enterZen(page);
   await page.mouse.move(900, 300);
   await page.locator('.zc-more').click();
   await expect(page.locator('.zc-menu')).toBeVisible();
@@ -374,18 +403,21 @@ test('Zen: Esc đóng bảng cài đặt trước, lần Esc thứ hai mới tho
   await expect(page.locator('.pv')).not.toHaveAttribute('data-zen', '1');
 });
 
-// Đổi hợp đồng (2026-11-18): không còn dải lời mời `.sf-cta` có chữ; hàng đó chỉ giữ chỗ cho thanh tài liệu. Test giữ ý cũ "lời mời không đè
-// lên phần dưới": thẻ chào nằm trọn giữa hàng giữ chỗ và đáy khung, căn giữa màn hình.
-test('trang chủ: thẻ chào nằm giữa thanh tài liệu và đáy khung, căn giữa, không đè lên thanh', { tag: '@firstvisit' }, async ({ page }) => {
+test('trang chủ: tờ giấy bắt đầu ngay sau header, lời mời nằm trọn trong khung và căn giữa theo chiều ngang', { tag: '@firstvisit' }, async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/');
-  const bar = (await page.locator('.sf-cta').boundingBox())!, fa = (await page.locator('.studio-facade').boundingBox())!, st = (await page.locator('.studio-facade .wc-stack').boundingBox())!;
-  expect(st.y).toBeGreaterThanOrEqual(bar.y + bar.height);
+  const bar = (await page.locator('.appbar').boundingBox())!;
+  const fa = (await page.locator('.studio-facade').boundingBox())!;
+  const paper = (await page.locator('.studio-facade .welcome').boundingBox())!;
+  const st = (await page.locator('.studio-facade .wc-layout').boundingBox())!;
+  expect(Math.abs(fa.y - bar.y - bar.height)).toBeLessThanOrEqual(1);
+  expect(paper).toEqual(fa);
+  expect(st.y).toBeGreaterThanOrEqual(fa.y);
   expect(st.y + st.height).toBeLessThanOrEqual(fa.y + fa.height);
   expect(Math.abs(st.x + st.width / 2 - 720)).toBeLessThan(2);
 });
 
-test('Ctrl+Z hoàn tác cả đoạn vừa gõ liền một mạch (không còn lùi từng ký tự)', async ({ page }) => {
+test('Ctrl+Z hoàn tác cả đoạn vừa gõ liền một mạch (không còn lùi từng ký tự)', { tag: '@serial' }, async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/app/');
   await ready(page);
@@ -398,24 +430,34 @@ test('Ctrl+Z hoàn tác cả đoạn vừa gõ liền một mạch (không còn 
   await expect.poll(async () => (await ta(page).inputValue()).length).toBeLessThanOrEqual(before.length + 2);
 });
 
-test('điện thoại: vùng chạm của nút chính nới theo chiều dọc (kiểm bằng elementFromPoint ở mép), nút chọn chế độ rộng ≥36px', async ({ browser }) => {
+test('điện thoại: hitbox của Entry và chrome compact ≥44px và chạm đúng nút', async ({ browser }) => {
   const ctx = await browser.newContext({ ...phone, viewport: { width: 390, height: 844 } });
   const page = await ctx.newPage();
   await page.goto('/app/');
   await ready(page);
-  const probe = async (loc: ReturnType<Page['locator']>, label: string, below = 3) => {
+  const probe = async (loc: ReturnType<Page['locator']>, label: string) => {
+    await expect(loc).toBeVisible();
     const r = (await loc.boundingBox())!;
-    const cx = r.x + r.width / 2;
-    for (const dy of [-3, r.height + below]) { // ngoài hình thấy được 3px nhưng trong vùng nới (mỗi hàng chrome chỉ dư ~4px mỗi phía)
-      if (r.y + dy < 0) continue; // nút 44px ở sát mép trên: điểm lệch nằm ngoài màn hình
-      const hit = await page.evaluate(([x, y]) => { const el = document.elementFromPoint(x!, y!); return el?.closest('button, a, summary')?.getAttribute('aria-label') ?? el?.closest('button, a, summary')?.textContent?.trim() ?? ''; }, [cx, r.y + dy]);
-      expect(hit, `${label} nhận chạm ở lệch ${dy}`).not.toBe('');
-    }
+    expect(Math.min(r.width, r.height), label).toBeGreaterThanOrEqual(44);
+    expect(await loc.evaluate(el => {
+      const r = el.getBoundingClientRect();
+      return [[r.left + 2, r.top + 2], [r.right - 2, r.bottom - 2]].every(([x, y]) => el.contains(document.elementFromPoint(x!, y!)));
+    }), label).toBe(true);
   };
-  await probe(page.getByRole('button', { name: 'New document' }), 'New');
-  expect((await page.getByRole('button', { name: 'Switch theme' }).boundingBox())!.height, 'theme cao ≥40px').toBeGreaterThanOrEqual(40);
-  await probe(page.getByRole('button', { name: 'Edit', exact: true }), 'Edit', 1);
-  for (const n of ['Edit', 'Read', 'Zen']) expect((await page.getByRole('button', { name: n, exact: true }).boundingBox())!.width, n).toBeGreaterThanOrEqual(36);
+  const start = page.locator('.pv .welcome').getByRole('button', { name: 'Start writing', exact: true });
+  await probe(start, 'New');
+  await probe(page.getByRole('button', { name: 'Switch theme' }), 'Theme ở Entry');
+  await start.tap();
+  await page.locator('.pv-keys-done').tap();
+  for (const name of ['Documents', 'File menu', 'Outline', 'Read', 'Switch theme']) {
+    await probe(page.getByRole('button', { name: name === 'Documents' ? /, Documents$/ : name, exact: true }), name);
+  }
+  await viewTab(page, 'Read').tap();
+  await probe(viewTab(page, 'Edit'), 'Edit');
+  await viewTab(page, 'Edit').tap();
+  await page.getByRole('button', { name: 'File menu', exact: true }).tap();
+  await probe(page.getByRole('button', { name: 'Output and share', exact: true }), 'Output and share');
+  await probe(page.getByRole('button', { name: 'Zen', exact: true }), 'Zen ở overflow');
   await ctx.close();
 });
 
@@ -460,12 +502,13 @@ test('slide 1 của bài mẫu vừa khung, không phải cuộn (1440x900 và 1
 
 test('điện thoại: bảng rộng cuộn ngang trong chính nó, trang không tràn', async ({ browser }) => {
   const ctx = await browser.newContext({ ...phone });
+  await seedSample(ctx);
   const page = await ctx.newPage();
   await page.goto('/app/');
   await ready(page);
-  await page.getByRole('button', { name: 'Edit', exact: true }).click();
+  await expect(viewTab(page, 'Read')).toBeVisible();
   await setDoc(page, '| a | b | c | d | e | f | g | h |\n|---|---|---|---|---|---|---|---|\n' + '| ' + Array.from({ length: 8 }, (_, i) => 'cell-number-' + i + '-with-long-words').join(' | ') + ' |\n');
-  await page.getByRole('button', { name: 'Read', exact: true }).click();
+  await page.getByRole('group', { name: 'Markdown keys' }).getByRole('button', { name: 'Read', exact: true }).tap();
   const t = page.locator('.pv-out .md-doc table').first();
   await expect(t).toBeVisible();
   expect(await t.evaluate((e) => e.scrollWidth > e.clientWidth)).toBe(true);
@@ -478,7 +521,7 @@ test('Zen: gợi ý phím không chồng lên cụm Write/Read, cũng không ch�
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/app/');
   await ready(page);
-  await page.getByRole('group', { name: 'View mode' }).getByRole('button', { name: 'Zen', exact: true }).click();
+  await enterZen(page);
   const hint = page.locator('.zc-hint');
   await expect(hint).toBeVisible();
   await page.mouse.move(600, 300); await page.mouse.move(640, 320);
@@ -495,7 +538,8 @@ test('Zen Read: vuốt đọc ẩn chrome một lần và giữ ẩn, không nh�
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/app/');
   await ready(page);
-  await page.getByRole('group', { name: 'View mode' }).getByRole('button', { name: 'Zen', exact: true }).click();
+  await enterZen(page);
+  await expect(page.locator('.zc-hint')).toBeVisible();
   await expect(page.locator('.zc-hint')).toBeHidden({ timeout: 9000 }); // lần vào đầu tiên gợi ý phím giữ chrome hiện 6 giây
   await page.mouse.move(700, 400); await page.mouse.move(720, 410);
   await expect(page.locator('.zc-top')).toHaveClass(/\bon\b/);
@@ -519,7 +563,8 @@ test('Zen: Copy và ⋯ là thẻ phẳng, không đổ bóng', async ({ page })
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/app/');
   await ready(page);
-  await page.getByRole('group', { name: 'View mode' }).getByRole('button', { name: 'Zen', exact: true }).click();
+  await enterZen(page);
+  await expect(page.locator('.zc-stats')).toBeAttached();
   for (const s of ['.zc-split', '.zc-stats']) expect(await page.locator(s).first().evaluate((e) => getComputedStyle(e).boxShadow), s).toBe('none');
 });
 
@@ -643,7 +688,7 @@ test('điện thoại: vuốt đọc trong Zen không làm chrome nháy', async 
   await ready(page);
   // điện thoại giờ mở ở Edit (trước đây khách mới mở ở Read); bài test này vuốt ĐỌC nên vào Read rồi mới vào Zen
   await page.getByRole('group', { name: 'View mode' }).getByRole('button', { name: 'Read', exact: true }).click();
-  await page.getByRole('group', { name: 'View mode' }).getByRole('button', { name: 'Zen', exact: true }).click();
+  await enterZen(page);
   await expect(page.locator('.zc-hint')).toBeHidden({ timeout: 9000 }).catch(() => undefined);
   await page.waitForTimeout(500);
   await page.evaluate(() => {
@@ -667,20 +712,22 @@ test('điện thoại: vuốt đọc trong Zen không làm chrome nháy', async 
 });
 
 const m0 = (b: { y: number; height: number } | null) => b!.y + b!.height;
-test('điện thoại: Zen có nút × thoát một chạm, bảng ⋯ tới được "Exit Zen" ở mọi cỡ và không bị dải thống kê đè', async ({ browser }) => {
+test('điện thoại: Zen có icon thoát, bảng ⋯ tới được "Exit Zen" ở mọi cỡ và không bị pill đè', async ({ browser }) => {
   for (const [w, h] of [[390, 664], [320, 568], [375, 300]] as const) {
     const ctx = await browser.newContext({ ...phone, viewport: { width: w, height: h } });
+    await seedSample(ctx);
     const page = await ctx.newPage();
     await page.goto('/app/');
     await ready(page);
-    await page.getByRole('button', { name: 'Zen', exact: true }).tap();
+    await enterZen(page, { touch: true });
     await page.locator('.zc-more').tap();
     await expect(page.locator('.zc-menu')).toBeVisible();
     const mb = (await page.locator('.zc-menu').boundingBox())!;
-    const sb = (await page.locator('.zc-stats').boundingBox())!;
-    expect(mb.y + mb.height, `thẻ Zen nằm trên dải Write/Read ở ${w}×${h}`).toBeLessThanOrEqual(sb.y + 1);
+    const sb = (await page.locator('.zc-split').boundingBox())!;
+    expect(mb.y + mb.height, `thẻ Zen nằm trên pill ở ${w}×${h}`).toBeLessThanOrEqual(sb.y + 1);
     expect(mb.x, `thẻ Zen trong khung ở ${w}`).toBeGreaterThanOrEqual(-0.5);
     expect(mb.x + mb.width, `thẻ Zen trong khung bên phải ở ${w}`).toBeLessThanOrEqual(w + 0.5);
+    await page.locator('.zc-menu .zc-exit').scrollIntoViewIfNeeded();
     const hit = await page.evaluate(() => {
       const e = document.querySelector('.zc-menu .zc-exit')!.getBoundingClientRect();
       return document.elementFromPoint(e.x + e.width / 2, e.y + e.height / 2)?.closest('.zc-exit') !== null;
@@ -695,36 +742,43 @@ test('điện thoại: Zen có nút × thoát một chạm, bảng ⋯ tới đ�
   }
 });
 
-test('điện thoại 320px: menu Open ▾ nằm trọn trong màn hình, ô nhập 16px không bị iOS phóng to', async ({ browser }) => {
+test('điện thoại 320px: Documents vừa màn hình, editor và Filter ít nhất 16px', async ({ browser }) => {
   const ctx = await browser.newContext({ ...phone, viewport: { width: 320, height: 568 } });
+  await seedSample(ctx);
   const page = await ctx.newPage();
   await page.goto('/app/');
   await ready(page);
-  await page.getByRole('button', { name: /^Open/ }).first().tap();
-  const r = await page.locator('.pv-menu-open').boundingBox();
-  expect(r!.x).toBeGreaterThanOrEqual(0);
-  expect(r!.x + r!.width).toBeLessThanOrEqual(320);
+  expect(await page.locator('.ed-ta').evaluate((el) => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(16);
+  await page.getByRole('button', { name: /, Documents$/ }).tap();
+  const docs = page.getByRole('dialog', { name: 'Documents' });
+  const r = (await docs.boundingBox())!;
+  expect(r.x).toBe(0);
+  expect(r.width).toBe(320);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  expect(await page.evaluate(() => parseFloat(getComputedStyle(document.querySelector('.pv-name, .ed-ta')!).fontSize))).toBeGreaterThanOrEqual(16);
+  expect(await docs.getByRole('searchbox', { name: 'Filter documents' }).evaluate((el) => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(16);
+  await docs.getByText('More', { exact: true }).tap();
+  await docs.getByRole('button', { name: 'Open URL…' }).tap();
+  await expect(page.locator('.pv-urldlg')).toBeVisible();
   await ctx.close();
 });
 
 /** Đợt 4 (feedback độc lập của Muse + thanh trạng thái lệch). */
-test('trang chủ: thanh trạng thái dính liền thanh "What is mdprev?", không còn dải 12px hở giữa', { tag: '@firstvisit' }, async ({ page }) => {
+test('trang chủ: thanh trạng thái sát đáy màn hình, phần giới thiệu ngay bên dưới', { tag: '@firstvisit' }, async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/');
   await page.getByRole('button', { name: /Start writing/ }).click();
   await expect(ta(page)).toBeVisible();
-  const [mode, about] = await Promise.all([page.locator('.pv-mode').boundingBox(), page.locator('.about-bar').boundingBox()]);
-  expect(Math.abs(about!.y - (mode!.y + mode!.height))).toBeLessThanOrEqual(1);
-  expect(about!.y + about!.height).toBeLessThanOrEqual(900.5);
+  const [mode, about] = await Promise.all([page.locator('.pv-mode').boundingBox(), page.locator('#about').boundingBox()]);
+  const bottom = mode!.y + mode!.height;
+  expect(Math.abs(about!.y - bottom)).toBeLessThanOrEqual(1);
+  expect(Math.abs(bottom - 900)).toBeLessThanOrEqual(1);
 });
 
 // Đổi hợp đồng (2026-11-18): nút "Blank document" không còn (bài mặc định đã là tờ giấy trống); "Start writing" của thẻ chào mở đúng tài liệu trống đó.
 test('"Start writing" ở khung tĩnh nạp editor với tài liệu trống', { tag: '@firstvisit' }, async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/');
-  await page.getByRole('button', { name: 'Start writing' }).click();
+  await page.getByRole('button', { name: /Start writing$/ }).click();
   await expect(ta(page)).toBeVisible({ timeout: 15000 });
   await expect(ta(page)).toHaveValue('');
   await expect(page.locator('.pv-empty')).toContainText('Nothing to preview yet');
@@ -752,8 +806,10 @@ test('task list trong bản xem: bấm checkbox đổi [ ] ↔ [x] trong nguồn
   await expect(cb).toHaveCount(2);
   await cb.nth(0).click();
   await expect(ta(page)).toHaveValue('# T\n\n- [x] one\n- [x] two\n');
+  await expect(cb.nth(0)).toBeChecked();
   await cb.nth(1).click();
   await expect(ta(page)).toHaveValue('# T\n\n- [x] one\n- [ ] two\n');
+  await expect(cb.nth(1)).not.toBeChecked();
 });
 
 test('Zen mở đúng mặt đang dùng: Edit vào Write, Read vào Read', async ({ page }) => {
@@ -761,11 +817,11 @@ test('Zen mở đúng mặt đang dùng: Edit vào Write, Read vào Read', async
   await page.goto('/app/');
   await ready(page);
   await page.getByRole('button', { name: 'Edit', exact: true }).click();
-  await page.getByRole('button', { name: 'Zen', exact: true }).click();
+  await enterZen(page);
   await expect(page.locator('.pv')).not.toHaveAttribute('data-zread', '1');
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Read', exact: true }).click();
-  await page.getByRole('button', { name: 'Zen', exact: true }).click();
+  await enterZen(page);
   await expect(page.locator('.pv')).toHaveAttribute('data-zread', '1');
 });
 
@@ -791,16 +847,16 @@ test('sơ đồ Mermaid có tên truy cập và cuộn bằng bàn phím đượ
   await expect(fig).toHaveAttribute('tabindex', '0');
 });
 
-// Đổi hợp đồng (2026-11-18): "Blank document" không còn; các nút của thẻ chào là Start writing, Open file (nút) và Inspect a skill (liên kết).
 test('trang chủ ở 320 và 390px: các nút của thẻ chào trong khung tĩnh nằm trọn trong màn hình, không tràn ngang', async ({ browser }) => {
   for (const w of [320, 390]) {
     const ctx = await browser.newContext({ ...phone, viewport: { width: w, height: 700 } });
     const page = await ctx.newPage();
     await page.goto('/');
-    for (const [role, n] of [['button', 'Start writing'], ['button', 'Open file'], ['link', 'Inspect a skill']] as const) {
+    for (const [role, n] of [['button', 'Start writing'], ['button', 'Open a file'], ['button', 'Paste'], ['button', 'Try a sample'], ['link', 'Inspect a skill']] as const) {
       const b = await page.locator('.studio-facade .welcome').getByRole(role, { name: new RegExp(n) }).boundingBox();
       expect(b!.x, `${n} @${w}`).toBeGreaterThanOrEqual(0);
       expect(b!.x + b!.width, `${n} @${w}`).toBeLessThanOrEqual(w);
+      expect(b!.height, `${n} @${w}`).toBeGreaterThanOrEqual(44);
     }
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await ctx.close();
@@ -864,7 +920,7 @@ test('trang chủ: phần giới thiệu có bốn hình SVG trang trí, đánh 
     const figs = page.locator('.about svg.fig');
     await expect(figs).toHaveCount(4); // editor, free features, inspector, privacy
     for (let i = 0; i < 4; i++) await expect(figs.nth(i)).toHaveAttribute('aria-hidden', 'true');
-    await expect(page.locator('.st-chips li')).toHaveText(['No upload', 'No account', 'No analytics', 'Works offline']);
+    await expect(page.locator('.st-chips li')).toHaveText(['Stays in your browser', 'No upload', 'No analytics', 'Works offline']);
     const nums = await page.locator('.about .st-sec .st-lbl').evaluateAll((els) => els.map((e) => getComputedStyle(e, '::before').content));
     expect(nums.length).toBe(5); // số mục là CSS counter (getComputedStyle không trả giá trị đã đếm): chỉ kiểm có dùng counter ở cả năm mục
     for (const n of nums) expect(n).toContain('counter(sec');
@@ -914,18 +970,24 @@ test('vạch dòng hiện tại (xuống dòng bật, mặc định) nằm đún
   await expect.poll(off).toBeLessThan(1.5);
 });
 
-// Đổi hợp đồng (2026-11-18): hero cũ (dải `.sf-cta` với `.sf-h`, `.sf-gos`, `svg.sf-art`) được thay bằng thẻ chào. Giữ ý cũ: các nút nằm ngay dưới
-// câu mở đầu, cả khối căn giữa màn hình, khung không lộ tên file hay chữ của bài mẫu; nửa sau (nhãn chữ của menu File) không đổi.
-test('trang chủ: thẻ chào ≥641px, nút nằm ngay dưới câu mở đầu và cùng căn giữa màn hình, không tên file; menu File có nhãn chữ', async ({ browser }) => {
+test('trang chủ: lối vào ở lề phải, minh hoạ chỉ xuất hiện từ 1200px; menu File có nhãn chữ ở 1440px', async ({ browser }) => {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   const page = await ctx.newPage();
   await page.goto('/');
-  const h = (await page.locator('.studio-facade .wc-title').boundingBox())!, g = (await page.locator('.studio-facade .wc-btns').boundingBox())!, st = (await page.locator('.studio-facade .wc-stack').boundingBox())!;
-  expect(g.y).toBeGreaterThanOrEqual(h.y + h.height - 1);
-  expect(Math.abs(st.x + st.width / 2 - 720)).toBeLessThan(2);
+  const h = (await page.locator('.studio-facade .wc-title').boundingBox())!;
+  const g = (await page.locator('.studio-facade .wc-btns').boundingBox())!;
+  const proof = page.locator('.studio-facade .wc-proof');
+  expect(g.x).toBeGreaterThan(h.x + h.width);
+  expect(Math.abs(g.y - h.y)).toBeLessThanOrEqual(1);
+  await expect(proof).toBeVisible();
+  const p = (await proof.boundingBox())!;
+  expect(p.y).toBeGreaterThan(g.y + g.height);
   await expect(page.locator('.studio-facade')).not.toContainText('better-meetings.md');
   await expect(page.locator('.studio-facade')).not.toContainText('Checking an agent skill');
-  await expect(page.locator('.studio-facade .wc-art')).toBeVisible();
+  await page.setViewportSize({ width: 1199, height: 900 });
+  await expect(proof).toBeHidden();
+  await page.setViewportSize({ width: 1200, height: 900 });
+  await expect(proof).toBeVisible();
   await ctx.close();
   const c2 = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   const p2 = await c2.newPage();
@@ -977,10 +1039,10 @@ test('thoát Zen bằng Esc không để lại vòng focus ở bản xem; Presen
   await page.goto('/app/');
   await ready(page);
   await page.getByRole('button', { name: 'Read', exact: true }).click();
-  await page.getByRole('button', { name: 'Zen', exact: true }).click();
+  await enterZen(page);
   await page.keyboard.press('Escape');
   await expect(page.locator('.pv')).not.toHaveAttribute('data-zen', '1');
-  expect(await page.evaluate(() => document.activeElement === document.querySelector('.pv-out'))).toBe(false);
+  await expect.poll(() => page.evaluate(() => document.activeElement === document.querySelector('.pv-out'))).toBe(false); // bỏ focus ở setTimeout 0 sau khi data-zen đổi: WebKit đôi khi cho evaluate chen vào giữa (1/12 lần, main 0/12)
   await page.getByRole('button', { name: 'Split', exact: true }).click();
   await expect(page.locator('.pv-seg').getByRole('button', { name: 'Present' })).toBeVisible();
   await expect(page.locator('.pv-acts').getByRole('button', { name: 'Present' })).toHaveCount(0);
@@ -989,11 +1051,11 @@ test('thoát Zen bằng Esc không để lại vòng focus ở bản xem; Presen
     const L = (e: Element | null) => e!.getBoundingClientRect().left, R = (e: Element | null) => e!.getBoundingClientRect().right;
     const vis = (s: string) => [...document.querySelectorAll(s)].filter((e) => e.getBoundingClientRect().width > 0);
     const ex = vis('.appbar button, .appbar a').pop()!;
-    return { logo: L(document.querySelector('.appbar svg')), name: L(document.querySelector('.pv-name')) + 9, tb: L(document.querySelector('.pv-tools svg')), st: L(document.querySelector('.pv-modetag')), ex: innerWidth - R(ex), sync: innerWidth - R(vis('.pv-mode svg').pop()!) };
+    return { logo: L(document.querySelector('.appbar svg')), name: L(document.querySelector('.pv-name')) + 9, tb: L(document.querySelector('.pv-tools svg')), st: L(document.querySelector('.pv-modetag')), ex: innerWidth - R(ex), sync: Math.abs((() => { const a = document.querySelector('.pv-sync')!.getBoundingClientRect(), b = document.querySelector('.pv-sep')!.getBoundingClientRect(); return a.left + a.width / 2 - (b.left + b.width / 2); })()) + 16 };
   });
   for (const k of ['logo', 'name', 'tb', 'st']) expect(Math.abs((x as Record<string, number>)[k]! - 16), k).toBeLessThanOrEqual(1);
   expect(Math.abs(x.ex - 16)).toBeLessThanOrEqual(1);
-  expect(Math.abs(x.sync - 16)).toBeLessThanOrEqual(1);
+  expect(Math.abs(x.sync - 16)).toBeLessThanOrEqual(1); // Sync scroll đứng đúng tâm đường chia (đo +16 để dùng chung phép so với 16 ở trên)
 });
 
 test('thanh công cụ: các nhóm có tên và vạch chia mảnh; bản xem không còn viền focus khi đổi chế độ rồi quay lại; vạch con trỏ chỉ là một vạch mảnh', async ({ page }) => {
@@ -1025,9 +1087,9 @@ test('trang chủ: Tab tới "Start writing" chưa nạp gì và Enter mở tài
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   const page = await ctx.newPage();
   await page.goto('/');
-  await page.getByRole('button', { name: 'Start writing' }).focus();
+  await page.getByRole('button', { name: /Start writing$/ }).focus();
   await page.waitForTimeout(500);
-  await expect(page.getByRole('button', { name: 'Start writing' })).toBeVisible(); // Tab tới nút chưa nạp gì và nút còn đó
+  await expect(page.getByRole('button', { name: /Start writing$/ })).toBeVisible(); // Tab tới nút chưa nạp gì và nút còn đó
   await page.keyboard.press('Enter');
   await expect(ta(page)).toBeVisible({ timeout: 15000 });
   await expect(ta(page)).toHaveValue(''); // Enter trên nút: tài liệu trống
@@ -1050,23 +1112,33 @@ test('trang chủ: Tab tới "Start writing" chưa nạp gì và Enter mở tài
   await p2.close();
 });
 
-test('điện thoại: menu File/Open/View/Export là bảng trượt từ đáy, trong khung nhìn ở 320/360/390, chạm lớp mờ thì đóng', async ({ browser }) => {
+test('điện thoại: menu File/View/Output là bảng trượt từ đáy, trong khung nhìn ở 320/360/390, chạm lớp mờ thì đóng', async ({ browser }) => {
   for (const [w, h] of [[320, 640], [360, 740], [390, 844]] as const) {
     const ctx = await browser.newContext({ ...phone, viewport: { width: w, height: h } });
+    await seedSample(ctx);
     const page = await ctx.newPage();
     await page.goto('/app/');
     await ready(page);
-    const openers: [string, string][] = [['File menu', '.pv-menu-file'], ['Open menu', '.pv-menu-open'], ['View options', '.pv-menu-view']];
+    const openers: [string, string][] = [['File menu', '.pv-menu-file'], ['Output and share', '.pv-output-sheet'], ['View options', '.pv-menu-view']];
     for (const [name, sel] of openers) {
       if (name === 'View options') await page.getByRole('button', { name: 'File menu', exact: true }).click(); // ≤640px: View options là hàng trong menu File
-      await page.getByRole('button', { name, exact: true }).click();
+      if (name === 'Output and share') await openPhoneOutput(page);
+      else await page.getByRole('button', { name, exact: true }).click();
       await page.waitForTimeout(260); // chờ hiệu ứng trượt (180 ms)
       const r = (await page.locator(sel).boundingBox())!;
       expect(r.x, `${name} ${w}: mép trái`).toBeGreaterThanOrEqual(-0.5);
       expect(r.x + r.width, `${name} ${w}: mép phải`).toBeLessThanOrEqual(w + 0.5);
       expect(Math.abs(r.y + r.height - h), `${name} ${w}: sát đáy`).toBeLessThan(2);
-      await expect(page.locator('.pv-scrim')).toBeVisible();
-      await page.locator('.pv-scrim').click({ position: { x: 20, y: 40 } });
+      if (sel === '.pv-output-sheet') {
+        const documents = page.getByRole('button', { name: /, Documents$/, includeHidden: true });
+        const invoker = (await documents.boundingBox())!;
+        const y = Math.min(invoker.y + invoker.height / 2, r.y - 1);
+        await page.mouse.click(invoker.x + invoker.width / 2, y);
+        await expect(page.getByRole('dialog', { name: 'Documents' })).toHaveCount(0);
+      } else {
+        await expect(page.locator('.pv-scrim')).toBeVisible();
+        await page.locator('.pv-scrim').click({ position: { x: 20, y: 40 } });
+      }
       await expect(page.locator(sel)).toHaveCount(0);
     }
     await ctx.close();
@@ -1076,6 +1148,7 @@ test('điện thoại: menu File/Open/View/Export là bảng trượt từ đáy
 test('điện thoại: chạm lớp mờ chỉ đóng menu, không kích hoạt nút bên dưới; sheet File full-width ở 360/412 và ≤560px căn giữa ở 768', async ({ browser }) => {
   for (const [w, h] of [[360, 740], [412, 839], [768, 1024]] as const) {
     const ctx = await browser.newContext({ ...phone, viewport: { width: w, height: h } });
+    await seedSample(ctx);
     const page = await ctx.newPage();
     await page.goto('/app/');
     await ready(page);
@@ -1085,8 +1158,10 @@ test('điện thoại: chạm lớp mờ chỉ đóng menu, không kích hoạt 
     const r = (await page.locator('.pv-menu-file').boundingBox())!;
     if (w <= 640) { expect(r.x, `File ${w} trái`).toBeLessThanOrEqual(0.5); expect(r.x + r.width, `File ${w} phải`).toBeGreaterThanOrEqual(w - 0.5); }
     else { expect(r.width).toBeLessThanOrEqual(561); expect(Math.abs(r.x + r.width / 2 - w / 2)).toBeLessThan(2); }
-    const edit = (await page.locator('.pv-seg').getByRole('button', { name: 'Edit', exact: true }).boundingBox())!;
-    await page.touchscreen.tap(edit.x + edit.width / 2, edit.y + edit.height / 2); // đúng chỗ nút Edit nằm dưới lớp mờ
+    const underlying = w <= 640 ? page.getByRole('button', { name: /, Documents$/ }) : viewTab(page, 'Edit');
+    const target = (await underlying.boundingBox())!;
+    await page.touchscreen.tap(target.x + target.width / 2, target.y + target.height / 2);
+    await expect(page.getByRole('dialog', { name: 'Documents' })).toHaveCount(0);
     await expect(page.locator('.pv-menu-file')).toHaveCount(0);
     const after = await page.evaluate(() => [document.querySelector('.pv-seg [aria-pressed="true"]')?.getAttribute('aria-label'), (document.querySelector('.ed-ta') as HTMLTextAreaElement).value.length]);
     expect(after, `${w}: không nút nào bị kích hoạt xuyên lớp mờ`).toEqual(before);
@@ -1123,7 +1198,7 @@ test('Find trên điện thoại: kết quả nằm dưới thanh Find, không b
   await page.setViewportSize({ width: 390, height: 700 });
   await page.goto('/app/');
   await ready(page);
-  await page.getByRole('button', { name: 'Edit' }).first().click();
+  await expect(viewTab(page, 'Read')).toBeVisible();
   await ta(page).click();
   await page.keyboard.press('Control+a');
   await page.keyboard.insertText(Array.from({ length: 120 }, (_, i) => (i === 80 ? 'needle' : `row ${i}`)).join('\n'));
@@ -1141,4 +1216,20 @@ test('Find trên điện thoại: kết quả nằm dưới thanh Find, không b
   });
   expect(r.ok).toBe(true);
   expect(r.y).toBeGreaterThanOrEqual(r.findBottom - 1);
+});
+
+test('touch Zen entry keeps both trigger activations on touch', async ({ browser }) => {
+  const ctx = await browser.newContext({ ...phone, viewport: { width: 320, height: 640 } });
+  await seedSample(ctx);
+  const page = await ctx.newPage();
+  await page.goto('/app/');
+  await ready(page);
+  await page.evaluate(() => {
+    (window as any).zenPointers = [];
+    document.addEventListener('pointerdown', e => (window as any).zenPointers.push(e.pointerType), true);
+  });
+  await enterZen(page, { touch: true });
+  await expect(page.locator('.pv')).toHaveAttribute('data-zen', '1');
+  expect(await page.evaluate(() => (window as any).zenPointers)).toEqual(['touch', 'touch']);
+  await ctx.close();
 });

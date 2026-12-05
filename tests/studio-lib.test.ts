@@ -171,6 +171,14 @@ describe('diffLines', () => {
       expect(out).toEqual(b);
     }
   });
+  it('myers vẫn trả đủ thao tác tại giới hạn 1500 lần thêm hoặc xoá', () => {
+    const lines = Array<string>(1500).fill('x');
+    expect(myers([], lines)).toEqual(Array<number>(1500).fill(1));
+    expect(myers(lines, [])).toEqual(Array<number>(1500).fill(-1));
+    lines.push('x');
+    expect(myers([], lines)).toBeNull();
+    expect(myers(lines, [])).toBeNull();
+  });
   it('tài liệu lớn vẫn nhanh', () => {
     const a = Array.from({ length: 3000 }, (_, i) => 'line ' + i), b = a.slice();
     b[10] = 'changed'; b.splice(1500, 0, 'new'); b.splice(2500, 3);

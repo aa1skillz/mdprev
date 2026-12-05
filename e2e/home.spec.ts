@@ -11,50 +11,60 @@ test.describe('trang chủ công cụ-trước', () => {
     await page.goto('/');
     await expect(page.locator('.pv')).toBeVisible();
     await expect(ta(page)).toBeVisible();
-    await expect(page.locator('.appbar .appbar-h1')).toHaveText('Markdown editor and agent skill inspector');
-    await expect(page).toHaveTitle(/Markdown editor and agent skill inspector/);
-    await expect(page.locator('meta[name="description"]')).toHaveAttribute('content', /Free, no account, nothing uploaded/);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Online Markdown editor and viewer');
+    await expect(page).toHaveTitle('mdprev — Online Markdown Editor & Viewer');
+    await expect(page.locator('meta[name="description"]')).toHaveAttribute('content', 'Write and preview Markdown in your browser without uploads. Read in Zen, present slides and export to Word, PDF, EPUB and more. Install to work offline.');
     await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', /\/$/);
     await expect(page.locator('meta[name="robots"]')).toHaveCount(0);
   });
 
-  test('1440×900: editor và thanh "What is mdprev?" cùng nằm trong màn hình đầu', async ({ page }) => {
+  test('1440×900: link giới thiệu ở header và editor lấp phần còn lại của màn hình đầu', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/');
     await expect(page.locator('.pv')).toBeVisible();
-    const bar = (await page.locator('.about-bar').boundingBox())!;
+    const bar = (await page.locator('.appbar').boundingBox())!;
+    const about = (await page.locator('.appbar .appbar-about').boundingBox())!;
     const pv = (await page.locator('.pv').boundingBox())!;
-    expect(bar.height).toBeLessThanOrEqual(36); // thanh About thu gọn
-    expect(bar.y + bar.height).toBeLessThanOrEqual(901);
-    expect(pv.y + pv.height).toBeLessThanOrEqual(bar.y + 1);
+    expect(about.y).toBeGreaterThanOrEqual(bar.y);
+    expect(about.y + about.height).toBeLessThanOrEqual(bar.y + bar.height);
+    expect(Math.abs(pv.y - bar.y - bar.height)).toBeLessThanOrEqual(1);
+    expect(Math.abs(pv.y + pv.height - 900)).toBeLessThanOrEqual(1);
   });
 
   for (const vp of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
-    test(`${vp.width}×${vp.height}: bấm thanh tới phần giới thiệu, cuộn tới chân trang, không tràn ngang`, async ({ page }) => {
+    test(`${vp.width}×${vp.height}: link dẫn tới phần giới thiệu, cuộn tới chân trang, không tràn ngang`, async ({ page }) => {
       await page.setViewportSize(vp);
       await page.goto('/');
       await expect(page.locator('.pv')).toBeVisible();
-      await page.locator('.about-bar').click();
+      if (vp.width === 390) await page.getByRole('button', { name: 'File menu', exact: true }).click();
+      const about = page.locator('a[href="#about"]').filter({ visible: true });
+      await expect(about).toHaveCount(1);
+      await about.click();
       await expect(page.locator('#about')).toBeInViewport();
       await page.locator('.st-foot').scrollIntoViewIfNeeded();
       await expect(page.locator('.st-foot')).toBeInViewport();
-      await expect(page.getByRole('heading', { level: 2, name: 'Know a skill before your agent does.' })).toBeVisible();
+      await expect(page.getByRole('heading', { level: 2, name: 'Agent skill inspector' })).toBeVisible();
       expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
     });
   }
 
-  test('zen ẩn phần giới thiệu và thanh dưới, thoát zen thì hiện lại', async ({ page }) => {
+  test('Zen ẩn phần giới thiệu và link trên header, thoát Zen thì hiện lại', { tag: '@serial' }, async ({ page }) => {
     await page.goto('/');
     await expect(ta(page)).toBeVisible();
-    await ta(page).evaluate((t: HTMLTextAreaElement) => t.focus());
+    await expect(ta(page)).toBeEditable();
+    await ready(page);
+    await ta(page).focus();
+    await expect(ta(page)).toBeFocused();
     await page.keyboard.press('Escape');
+    await expect(ta(page)).not.toBeFocused();
     await page.keyboard.press('f');
     await expect(page.locator('html')).toHaveAttribute('data-focus', '1');
-    await expect(page.locator('.about-bar')).toBeHidden();
+    await expect(page.locator('.appbar-about')).toBeHidden();
     await expect(page.locator('#about')).toBeHidden();
     await page.keyboard.press('Escape');
     await expect(page.locator('html')).not.toHaveAttribute('data-focus', '1');
-    await expect(page.locator('.about-bar')).toBeVisible();
+    await expect(page.locator('.appbar-about')).toBeVisible();
+    await expect(page.locator('#about')).toBeVisible();
   });
 
   test('in: không kèm phần giới thiệu', async ({ page }) => {
@@ -62,7 +72,7 @@ test.describe('trang chủ công cụ-trước', () => {
     await expect(page.locator('.pv')).toBeVisible();
     await page.emulateMedia({ media: 'print' });
     await expect(page.locator('#about')).toBeHidden();
-    await expect(page.locator('.about-bar')).toBeHidden();
+    await expect(page.locator('.appbar-about')).toBeHidden();
     await expect(page.locator('.appbar')).toBeHidden();
   });
 

@@ -45,11 +45,12 @@ export function StudioAssets({ src, onInsert, onClose, say }: Props) {
   const unused = (items ?? []).filter((a) => useOf(a.id) === 'unused');
   const total = (items ?? []).reduce((n, a) => n + a.size, 0);
 
-  const remove = async (ids: string[], what: string) => {
+  // Xoá hỏi bằng lần bấm thứ hai (như Revert all ở History): confirm() gốc bị nhiều trình duyệt/trình điều khiển tự huỷ nên nút "chết"
+  const [ask, setAsk] = useState<string | null>(null);
+  const used = (ids: string[]) => ids.filter((id) => useOf(id) !== 'unused').length;
+  const remove = async (ids: string[]) => {
     if (!ids.length) return;
-    const used = ids.filter((id) => useOf(id) !== 'unused').length;
-    const msg = used ? `Delete ${what}? ${used} of them still appear in the document or history and will show as missing.` : `Delete ${what}? This cannot be undone.`;
-    if (!confirm(msg)) return;
+    setAsk(null);
     const ok = await deleteAssets(ids);
     say(ok ? `DELETED ${ids.length} ${ids.length === 1 ? 'IMAGE' : 'IMAGES'}` : 'COULD NOT DELETE');
     await reload();
@@ -62,6 +63,9 @@ export function StudioAssets({ src, onInsert, onClose, say }: Props) {
         <button type="button" class="pv-linkbtn" onClick={onClose}>CLOSE</button>
       </div>
       <p class="hs-msg">Pasted images live in this browser only. Export HTML or copy rich text to take them with the document.</p>
+      {ask && ask !== '*' && used([ask]) > 0 && (
+        <p class="hs-msg" role="status">Deleting this image will leave broken references wherever it is used.</p>
+      )}
       <div class="hs-b">
         {items === undefined ? <p class="hs-msg">Loading…</p>
           : items === null ? <p class="hs-msg">This browser has no IndexedDB, so images cannot be stored.</p>
@@ -79,7 +83,7 @@ export function StudioAssets({ src, onInsert, onClose, say }: Props) {
                         </span>
                         <span class="as-acts">
                           <button type="button" class="pv-linkbtn" onClick={() => onInsert(a.id, a.name)}>INSERT</button>
-                          <button type="button" class="pv-linkbtn" onClick={() => { void remove([a.id], 'this image'); }}>DELETE</button>
+                          <button type="button" class="pv-linkbtn" onClick={() => { if (ask === a.id) void remove([a.id]); else setAsk(a.id); }} onBlur={() => setAsk((k) => (k === a.id ? null : k))} title={ask === a.id ? (used([a.id]) ? 'Still in the document or history: it will show as missing. Click again to delete.' : 'Cannot be undone. Click again to delete.') : 'Delete this image'}>{ask === a.id ? (used([a.id]) ? 'IN USE · SURE?' : 'SURE?') : 'DELETE'}</button>
                         </span>
                       </li>
                     );
@@ -88,8 +92,8 @@ export function StudioAssets({ src, onInsert, onClose, say }: Props) {
               )}
       </div>
       <div class="hs-f">
-        <button type="button" class="pv-linkbtn" disabled={!unused.length} onClick={() => { void remove(unused.map((a) => a.id), `${unused.length} unused ${unused.length === 1 ? 'image' : 'images'}`); }}>
-          REMOVE {unused.length} UNUSED{unused.length ? ` · ${kb(unused.reduce((n, a) => n + a.size, 0))}` : ''}
+        <button type="button" class="pv-linkbtn" disabled={!unused.length} onClick={() => { if (ask === '*') void remove(unused.map((a) => a.id)); else setAsk('*'); }} onBlur={() => setAsk((k) => (k === '*' ? null : k))} title={ask === '*' ? 'Cannot be undone. Click again to delete.' : undefined}>
+          {ask === '*' ? `SURE? DELETE ${unused.length}` : `REMOVE ${unused.length} UNUSED${unused.length ? ` · ${kb(unused.reduce((n, a) => n + a.size, 0))}` : ''}`}
         </button>
       </div>
     </div>

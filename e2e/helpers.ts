@@ -40,9 +40,24 @@ export function viewTab(page: Page, name: 'Edit' | 'Split' | 'Read' | 'Zen'): Lo
 export function exportMenu(page: Page): Locator {
   return page.getByRole('button', { name: 'Export', exact: true });
 }
+/** Mở Present và đợi modal tải xong, nhận focus trước khi gửi phím tắt. */
+export async function openPresent(page: Page): Promise<Locator> {
+  await page.getByRole('button', { name: /^present$/i }).click();
+  const slides = page.getByRole('dialog', { name: 'Slides', exact: true });
+  await expect(slides.locator('.sl')).toBeFocused();
+  return slides;
+}
 /** Nút mở menu File, cạnh tên file ở thanh tài liệu. */
 export function fileMenu(page: Page): Locator {
   return page.getByRole('button', { name: 'File menu', exact: true });
+}
+/** Mở Output từ mục đầu tiên trong File trên mobile. */
+export async function openPhoneOutput(page: Page): Promise<void> {
+  await fileMenu(page).click();
+  const file = page.getByRole('dialog', { name: 'File', exact: true });
+  const action = file.getByRole('button', { name: 'Output and share', exact: true });
+  await expect(file.getByRole('button').first()).toHaveText('Output and share');
+  await action.click();
 }
 /** Nút `Aa` mở popover View. */
 export function viewOptions(page: Page): Locator {
@@ -57,12 +72,20 @@ export async function openView(page: Page): Promise<void> {
 export function inspectorToggle(page: Page): Locator {
   return page.getByRole('button', { name: 'Inspector', exact: true });
 }
-/** Tab của panel Inspector: Outline, Properties, Checks hoặc History. */
-export function inspectorTab(page: Page, name: 'Outline' | 'Properties' | 'Checks' | 'History'): Locator {
+/** Tab của panel Inspector: Outline, Properties, Checks, History hoặc Notes. */
+export function inspectorTab(page: Page, name: 'Outline' | 'Properties' | 'Checks' | 'History' | 'Notes'): Locator {
   return page.getByRole('tab', { name });
 }
+/** Nút nhận focus khi bottom sheet Inspector mở trên phone. */
+export function phoneInspectorClose(page: Page): Locator {
+  return page.getByRole('dialog', { name: 'Inspector', exact: true }).getByRole('button', { name: 'Close Inspector', exact: true });
+}
+/** Nút .* dùng chung giữa Find trong Edit và Read. */
+export function findRegexToggle(page: Page): Locator {
+  return page.getByRole('search', { name: 'Find and replace' }).getByRole('button', { name: 'Regular expression', exact: true });
+}
 /** Mở Inspector (nếu đang đóng) và chọn tab. Chỉ có ở viewport >= 900px, ngoài Zen. */
-export async function openInspector(page: Page, tab: 'Outline' | 'Properties' | 'Checks' | 'History'): Promise<Locator> {
+export async function openInspector(page: Page, tab: 'Outline' | 'Properties' | 'Checks' | 'History' | 'Notes'): Promise<Locator> {
   const t = inspectorToggle(page);
   if ((await t.getAttribute('aria-pressed')) !== 'true') await t.click();
   await inspectorTab(page, tab).click();
@@ -91,4 +114,24 @@ export async function newDocument(page: Page, from: Locator = page.getByRole('bu
   await from.click();
   const ask = page.getByRole('alertdialog', { name: 'Start a new document' });
   if (await ask.isVisible({ timeout: 400 }).catch(() => false)) await ask.getByRole('button', { name: 'New document' }).click();
+}
+
+/** S2: phone đưa Zen vào overflow; desktop/tablet giữ trigger hiện hành. */
+export async function enterZen(page: Page, { touch = false } = {}): Promise<void> {
+  const activate = (target: Locator) => touch ? target.tap() : target.click();
+  if ((page.viewportSize()?.width ?? 900) <= 640) {
+    await activate(fileMenu(page));
+    await activate(page.getByRole('dialog', { name: 'File', exact: true }).getByRole('button', { name: 'Zen', exact: true }));
+  } else await activate(viewTab(page, 'Zen'));
+}
+
+export function phoneKeySheet(page: Page) {
+  return page.getByRole('dialog', { name: 'More formatting', exact: true });
+}
+
+export async function openPhoneKeySheet(page: Page, tab?: 'Markdown' | 'More') {
+  await page.getByRole('group', { name: 'Markdown keys' }).getByRole('button', { name: 'More formatting', exact: true }).click();
+  const sheet = phoneKeySheet(page);
+  if (tab) await sheet.getByRole('tab', { name: tab, exact: true }).click();
+  return sheet;
 }

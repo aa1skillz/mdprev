@@ -2,9 +2,10 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import { unzipSync } from 'fflate';
-import { exportMenu, ready } from './helpers';
+import { test } from './asset-fixture';
+import { exportMenu, ready, seedSample } from './helpers';
 
 // Kiểm bằng công cụ thật khi có (không cài vào hệ thống): JAVA + EPUBCHECK_JAR cho EPUB, TECTONIC cho LaTeX.
 const { JAVA, EPUBCHECK_JAR, TECTONIC } = process.env;
@@ -32,17 +33,12 @@ async function dropImage(page: Page) {
   await expect(page.locator('.pv .md-doc img[alt="red dot"]')).toBeVisible(); // bản xem đã dựng xong (bản xuất lấy HTML đã dựng)
 }
 
-// Bài mặc định giờ là tờ giấy trống; các test "của bài mẫu" cần chính bài mẫu nên gieo nó như khi khách bấm "Try a sample" (không đổi điều test canh).
-const SAMPLE_MD = readFileSync('src/lib/studio/sample.md', 'utf8').replace(/\r\n/g, '\n');
-
 test.describe('xuất EPUB, LaTeX, TextPack', () => {
   test.use({ viewport: { width: 1400, height: 900 } });
-  test.beforeEach(async ({ context }) => {
-    await context.addInitScript((m: string) => { try { if (localStorage.getItem('mdprev-md') === null) localStorage.setItem('mdprev-md', m); } catch { /* bỏ qua */ } }, SAMPLE_MD);
-  });
 
-  test('EPUB của bài mẫu: zip đúng cấu trúc, ảnh dán được nhúng, epubcheck không lỗi', async ({ page }) => {
+  test('EPUB của bài mẫu: zip đúng cấu trúc, ảnh dán được nhúng, epubcheck không lỗi', async ({ assetPage: page }) => {
     test.setTimeout(120_000);
+    await seedSample(page.context());
     await page.goto('/app/');
     await ready(page);
     await dropImage(page);
@@ -61,7 +57,7 @@ test.describe('xuất EPUB, LaTeX, TextPack', () => {
     }
   });
 
-  test('TextPack: xuất kèm ảnh dán rồi mở lại được, ảnh vẫn hiện', async ({ page }) => {
+  test('TextPack: xuất kèm ảnh dán rồi mở lại được, ảnh vẫn hiện', async ({ assetPage: page }) => {
     test.setTimeout(60_000);
     await page.addInitScript(() => { if (!sessionStorage.getItem('seeded')) { sessionStorage.setItem('seeded', '1'); localStorage.setItem('mdprev-md', '# Pack test\n\nHello pack.\n\n'); } });
     await page.goto('/app/');
@@ -81,6 +77,7 @@ test.describe('xuất EPUB, LaTeX, TextPack', () => {
 
   test('LaTeX của bài mẫu: tải được, biên dịch bằng tectonic nếu có', async ({ page }) => {
     test.setTimeout(300_000);
+    await seedSample(page.context());
     await page.goto('/app/');
     await ready(page);
     const p = await exportAs(page, 'LaTeX (.tex)');

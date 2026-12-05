@@ -8,7 +8,7 @@ import { idMaker, plainHeading } from './slug';
 /** [đầu dòng đầu, cuối dòng cuối) của các dòng mà vùng chọn chạm tới. Vùng chọn kết thúc ngay đầu một dòng thì không tính dòng đó. */
 function lineSpan(text: string, s: number, e: number): [number, number] {
   const end = e > s && text[e - 1] === '\n' ? e - 1 : e;
-  const a = text.lastIndexOf('\n', s - 1) + 1;
+  const a = s ? text.lastIndexOf('\n', s - 1) + 1 : 0;
   const n = text.indexOf('\n', end);
   return [a, n === -1 ? text.length : n];
 }
@@ -62,7 +62,7 @@ export function selectLines(text: string, s: number, e: number): Edit {
   return { text, start: a, end: b < text.length ? b + 1 : b };
 }
 
-const WORD = /[\p{L}\p{N}_]/u;
+const WORD = /[\p{L}\p{M}\p{N}_]/u;
 /** Ctrl/⌘+D: chưa chọn gì thì chọn từ tại con trỏ; đã chọn thì nhảy tới lần xuất hiện kế tiếp (vòng lại từ đầu). Không có thì null. */
 export function selectNext(text: string, s: number, e: number): Edit | null {
   if (s === e) {

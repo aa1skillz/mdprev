@@ -31,8 +31,8 @@ export const GUIDES: Guide[] = [
     short: 'About 120 estimated tokens per skill, in every session, used or not. Measured on 20 public skills, the name and description cost from about 55 to about 270 tokens each, and about 2.4k together. The whole SKILL.md is paid only when the skill triggers.',
   },
   {
-    path: '/guides/markdown-to-pdf-word-and-slides/', title: 'From Markdown to PDF, Word and slides in your browser', date: '2026-11-17',
-    text: 'Write once, export as PDF, Word, HTML, EPUB, LaTeX, TextPack or a slide deck. What each format keeps, how slides are cut, and what never leaves your device.',
-    short: 'Open the editor, write or paste Markdown, press Export and choose PDF (the print dialog, then “Save as PDF”), Word (.docx), HTML, EPUB, LaTeX (.tex), TextPack or a slide-deck PDF. Everything is made on your device; nothing is uploaded and there is no account.',
+    path: '/guides/markdown-to-pdf-word-and-slides/', title: 'Export Markdown to PDF, Word, EPUB and More', date: '2026-11-28',
+    text: 'Compare PDF, Word, HTML, EPUB, LaTeX, TextPack and slides. See what each format keeps and how to save a PDF.',
+    short: 'Open the editor, then write, paste or open a Markdown file. Choose an item from Export. Downloads are made in your browser. For PDF, choose “Save as PDF” in the print dialog.',
   },
 ];

@@ -7,6 +7,7 @@ import '@fontsource/jetbrains-mono/latin-400.css';
 import '@fontsource/jetbrains-mono/latin-500.css';
 import '@fontsource/jetbrains-mono/vietnamese-400.css';
 import '@fontsource/jetbrains-mono/vietnamese-500.css';
+import '../styles/openmono.css';
 import '../styles/tokens.css';
 import '../styles/base.css';
 import '../styles/print.css';
@@ -45,16 +46,16 @@ const ld = jsonLd.map((o) => JSON.stringify(o).replace(/</g, '\\u003c'));
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <!-- Màu sRGB của --bg trong tokens.css, dùng media khi JavaScript tắt. -->
     <meta name="theme-color" content="#f8f7f2" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#181613" media="(prefers-color-scheme: dark)" />
     <title>{fullTitle}</title>
     <meta name="description" content={description} />
     <link rel="canonical" href={canonical} />
-    <link rel="icon" href={url('/favicon.ico')} sizes="48x48" />
-    <link rel="icon" href={url('/favicon.svg')} type="image/svg+xml" sizes="any" />
+    <link rel="icon" href={url('/favicon.ico')} type="image/x-icon" sizes="48x48" />
     <link rel="icon" href={url('/favicon-48.png')} type="image/png" sizes="48x48" />
     <link rel="icon" href={url('/favicon-32.png')} type="image/png" sizes="32x32" />
-    <link rel="icon" href={url('/app/icons/icon-192.png')} type="image/png" sizes="192x192" />
+    <link rel="icon" href={url('/favicon.svg')} type="image/svg+xml" sizes="any" />
     <link rel="apple-touch-icon" href={url('/app/icons/apple-180.png')} />
     {noindex && <meta name="robots" content="noindex" />}
     <meta property="og:type" content={ogType} />
@@ -65,7 +66,7 @@ const ld = jsonLd.map((o) => JSON.stringify(o).replace(/</g, '\\u003c'));
     <meta property="og:image" content={ogAbs} />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="mdprev: a quiet Markdown editor and agent skill inspector" />
+    <meta property="og:image:alt" content="mdprev: Markdown editor and viewer that keeps your files in your browser" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content={fullTitle} />
     <meta name="twitter:description" content={description} />
@@ -80,6 +81,17 @@ const ld = jsonLd.map((o) => JSON.stringify(o).replace(/</g, '\\u003c'));
         var os = matchMedia('(prefers-color-scheme: dark)');
         r.dataset.theme = stored === 'dark' || stored === 'light' ? stored : os.matches ? 'dark' : 'light';
         r.dataset.themeSource = stored === 'dark' || stored === 'light' ? 'chosen' : 'system';
+        // Giữ một meta không có media để trình duyệt luôn dùng theme đang áp.
+        var [chromeColor, darkMeta] = document.querySelectorAll('meta[name="theme-color"]');
+        var lightColor = chromeColor.content;
+        var darkColor = darkMeta.content;
+        darkMeta.remove();
+        function syncChromeColor() {
+          chromeColor.content = r.dataset.theme === 'dark' ? darkColor : lightColor;
+        }
+        syncChromeColor();
+        chromeColor.removeAttribute('media');
+        new MutationObserver(syncChromeColor).observe(r, { attributes: true, attributeFilter: ['data-theme'] });
         // Hệ điều hành đổi sáng/tối khi trang đang mở: chỉ theo nếu người dùng chưa chọn.
         os.addEventListener('change', function (e) {
           var s = localStorage.getItem(themeKey);
@@ -96,6 +108,14 @@ const ld = jsonLd.map((o) => JSON.stringify(o).replace(/</g, '\\u003c'));
         <main class="main" id="main"><slot /></main>
       </div>
     </div>
+    {shell && view === 'app' && <template id="phone-mode-tip"
+      data-src="Arrows move one character. Brackets select a word. The book opens Read."
+      data-pv="The pencil opens Edit. The list opens Outline. Find Output in the dots menu."
+      data-documents="The folder opens a file. The page with a plus starts a new document.">
+      <div class="pv-mode-hint" role="note">
+        <span></span><button type="button" aria-label="Dismiss tip" title="Dismiss tip">×</button>
+      </div>
+    </template>}
     {shell && <Shell client:idle />}
     {shell && <Palette client:idle />}
   </body>

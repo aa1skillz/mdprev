@@ -46,25 +46,29 @@ export function scrollWithin(cv: HTMLElement | null | undefined, fwd: boolean): 
 
 /**
  * Đồng bộ vị trí cuộn của slide hiện tại giữa màn chiếu và presenter, theo tỉ lệ 0..1 (hai khung có thể khác cỡ/hướng).
- * `root` chứa slide hiện tại (`.sv-canvas[data-overflow]`); trả về hàm gỡ. Áp dụng không hoạt ảnh, bỏ qua lệch <1% và không phát lại tin vừa nhận nên không dội ngược.
+ * `root` chứa slide hiện tại (`.sv-canvas[data-overflow]`); trả về hàm gỡ. Áp dụng không hoạt ảnh
+ * và bỏ qua sự kiện ở đúng vị trí vừa áp dụng để không dội ngược.
  */
 export function syncScroll(bc: BroadcastChannel, sid: () => string, root: () => HTMLElement | null, index: () => number): { onMsg: (m: PresentMsg) => void; stop: () => void } {
   const post = sender(bc, sid);
   const canvas = () => root()?.querySelector<HTMLElement>('.sv-canvas[data-overflow="1"]') ?? null;
   const frac = (cv: HTMLElement) => { const r = cv.scrollHeight - cv.clientHeight; return r > 0 ? cv.scrollTop / r : 0; };
-  let mute = 0; // sự kiện scroll do chính ta áp dụng từ bên kia không được dội ngược (làm đứt hoạt ảnh cuộn mượt ở bên gửi)
+  let applied: { cv: HTMLElement; top: number } | undefined;
   const onScroll = (ev: Event) => {
     const cv = ev.target as HTMLElement;
-    if (cv !== canvas() || performance.now() < mute) return;
+    if (cv !== canvas() || (applied?.cv === cv && applied.top === cv.scrollTop)) return;
+    applied = undefined;
     post({ t: 'scroll', i: index(), f: frac(cv) });
   };
   document.addEventListener('scroll', onScroll, true); // `root` có thể chưa render lúc gắn (presenter chờ state): nghe ở document, lọc theo canvas hiện tại
   return {
     onMsg: (m) => {
       if (m.t !== 'scroll' || m.i !== index()) return;
-      const cv = canvas(); if (!cv || Math.abs(frac(cv) - m.f) < 0.01) return;
-      mute = performance.now() + 120;
-      cv.scrollTo({ top: m.f * (cv.scrollHeight - cv.clientHeight), behavior: 'instant' });
+      const cv = canvas(); if (!cv) return;
+      const top = m.f * (cv.scrollHeight - cv.clientHeight);
+      if (Math.abs(cv.scrollTop - top) < 1) return; // scrollTop có thể được làm tròn theo px
+      cv.scrollTo({ top, behavior: 'instant' });
+      applied = { cv, top: cv.scrollTop };
     },
     stop: () => document.removeEventListener('scroll', onScroll, true),
   };

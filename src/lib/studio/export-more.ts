@@ -32,7 +32,7 @@ const fmValue = (src: string, key: string): string | undefined => {
 
 export interface MoreDeps { cleanHtml: (h: string) => string; inlineAssets: typeof Assets.inlineAssets; assetBlob: typeof Assets.assetBlob; refsIn: typeof Assets.refsIn; mermaidSvg: (source: string) => Promise<string | null> }
 
-export async function exportMore(k: MoreKind, o: { src: string; html: string; title: string; base: string | null; stem: string }, d: MoreDeps): Promise<MoreOut> {
+export async function exportMore(k: MoreKind, o: { src: string; html: string; title: string; base: string | null; stem: string; localOnly?: boolean }, d: MoreDeps): Promise<MoreOut> {
   if (k === 'tex') {
     const { toLatex } = await import('./latex');
     const r = toLatex(o.src, { title: o.title });
@@ -52,7 +52,7 @@ export async function exportMore(k: MoreKind, o: { src: string; html: string; ti
     const png = svg ? await svgForDocx(svg) : null;
     return png ? { data: png.data, type: 'image/png' } : null;
   };
-  const { body, images, toc } = await epubBodyFromHtml(html, (u) => fetchImage(u, o.base), diagram);
+  const { body, images, toc } = await epubBodyFromHtml(html, (u) => o.localOnly ? Promise.resolve(null) : fetchImage(u, o.base), diagram);
   const lost = (body.match(/<span>\[[^\]]*\]<\/span>/g) ?? []).length;
   // ngôn ngữ sách: front matter `lang:` (vd. vi), mặc định en
   const data = buildEpub({

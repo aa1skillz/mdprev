@@ -39,7 +39,7 @@ test.describe('tự đóng cặp', () => {
     await page.keyboard.type('(');
     expect(await val(page)).toBe('(abc');
   });
-  test('bôi đen rồi gõ ( vẫn bọc vùng chọn; Undo gỡ đúng một bước', async ({ page }) => {
+  test('bôi đen rồi gõ ( vẫn bọc vùng chọn; Undo gỡ đúng một bước', { tag: '@serial' }, async ({ page }) => {
     await open(page, 'hello');
     await page.keyboard.press('Control+A');
     await page.keyboard.type('(');

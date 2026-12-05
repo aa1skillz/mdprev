@@ -1,7 +1,7 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { readFileSync } from 'node:fs';
-import { enterZenWrite, exportMenu, fileMenu, openInspector, openView, ready, viewOptions, viewTab, newDocument, docName } from './helpers';
+import { enterZenWrite, exportMenu, fileMenu, findRegexToggle, openInspector, openView, ready, viewOptions, viewTab, newDocument, docName } from './helpers';
 
 const URL_ = '/app/';
 // Từ 2026-11-18 bài mặc định của /app/ là tờ giấy trống (thẻ chào); bài mẫu về buổi họp (src/lib/studio/sample.md) chỉ nạp khi khách bấm "Try a sample".
@@ -42,6 +42,67 @@ test.describe('markdown preview', () => {
     await expect(page.locator('.pv-modetag')).toHaveText('READY');
   });
 
+  test('Edit nhận Outline mới và chỉ dựng lại preview khi mở Read', async ({ page }) => {
+    await open(page);
+    await viewTab(page, 'Edit').click();
+    await ta(page).fill('# Current revision');
+    const inspector = await openInspector(page, 'Outline');
+    await expect(inspector.getByText('Current revision', { exact: true }).first()).toBeVisible();
+    await expect(page.locator('.md-doc h1')).toHaveText('Project notes');
+    await ta(page).fill('# Last revision');
+    await viewTab(page, 'Read').click();
+    await expect(page.locator('.md-doc h1:visible')).toHaveText('Last revision');
+  });
+
+  test('xuất HTML thử lại revision khi Worker vừa lỗi trong Edit', async ({ page }) => {
+    await page.addInitScript(() => {
+      const post = Worker.prototype.postMessage;
+      Worker.prototype.postMessage = function (message, ...args: any[]) {
+        if (message.src === '# Retry export' && !window.sessionStorage.getItem('worker-failed')) {
+          window.sessionStorage.setItem('worker-failed', '1');
+          this.dispatchEvent(new MessageEvent('message', { data: { id: message.id, ok: false } }));
+          return;
+        }
+        post.call(this, message, ...args);
+      };
+    });
+    await open(page);
+    await viewTab(page, 'Edit').click();
+    await ta(page).fill('# Retry export');
+    await page.waitForFunction(() => sessionStorage.getItem('worker-failed') === '1');
+    await exportMenu(page).click();
+    const [download] = await Promise.all([
+      page.waitForEvent('download', { timeout: 5000 }),
+      page.getByRole('button', { name: /^HTML \(\.html\)/ }).click(),
+    ]);
+    expect(readFileSync((await download.path())!, 'utf8')).toContain('id="retry-export">Retry export</h1>');
+  });
+
+  test('auto-wrap giới hạn lớp tô ngay khi thay bài ngắn bằng bài dài', async ({ page }) => {
+    await open(page);
+    await viewTab(page, 'Edit').click();
+    const peak = await page.locator('.ed-hl').evaluateHandle((hl) => {
+      const seen = { lines: 0 };
+      new MutationObserver(() => {
+        seen.lines = Math.max(seen.lines, hl.querySelectorAll('.l').length);
+      }).observe(hl, { childList: true, subtree: true });
+      return seen;
+    });
+    await ta(page).fill('line\n'.repeat(1250));
+    await expect(ta(page)).toHaveAttribute('wrap', 'off');
+    await ta(page).evaluate((el: HTMLTextAreaElement) => { el.scrollTop = el.scrollHeight; });
+    await expect(page.locator('.ed-gutwin')).toContainText('1251');
+    const max = await peak.evaluate((seen) => seen.lines);
+    expect(max).toBeGreaterThan(0);
+    expect(max).toBeLessThan(200); // viewport + overscan, kể cả lúc chuyển chế độ
+    await peak.dispose();
+    await ta(page).fill('line\n'.repeat(800));
+    await expect(ta(page)).toHaveAttribute('wrap', 'off');
+    await ta(page).fill('line\n'.repeat(600));
+    await expect(ta(page)).toHaveAttribute('wrap', 'soft');
+    await expect(page.locator('.ed-hl .l')).toHaveCount(601);
+  });
+
   test('lớp tô màu khớp textarea: cùng độ rộng, và dòng của lề số, lớp tô, vạch dòng hiện tại thẳng hàng', async ({ page }) => {
     await page.addInitScript(() => { try { localStorage.setItem('mdprev-md-wrap', '0'); } catch {} });
     await open(page, ('## Heading **bold** `code` [l](https://x.dev) tiếng Việt có dấu đậm ' + 'x'.repeat(120) + '\n\n- [x] a *b* ~~c~~\n\n```ts\nconst a = 1;\n```\n\n> q\n\n').repeat(8));
@@ -53,7 +114,7 @@ test.describe('markdown preview', () => {
     for (const [n, l] of rows) expect(Math.abs(n! - l!)).toBeLessThanOrEqual(1);
   });
 
-  test('định dạng đi qua undo gốc: Bold rồi Ctrl+Z trả lại văn bản', async ({ page }) => {
+  test('định dạng đi qua undo gốc: Bold rồi Ctrl+Z trả lại văn bản', { tag: '@serial' }, async ({ page }) => {
     await open(page, 'one two three');
     await select(page, 'two');
     await page.getByRole('button', { name: /Bold/ }).click();
@@ -326,6 +387,7 @@ test.describe('markdown preview', () => {
     await expect(page.locator('.md-doc h1')).toBeVisible();
     await ta(page).focus();
     await page.keyboard.press('Escape'); await page.keyboard.press('f');
+    await page.keyboard.press('Alt+v'); // sau reload Zen mở ở Read; Word goal chỉ có ở Write
     await zMenu(page);
     await expect(zSeg(page, 'Word goal', '300')).toHaveAttribute('aria-pressed', 'true');
     await expect(page.locator('.pv')).toHaveAttribute('data-zface', 'mono');
@@ -648,6 +710,8 @@ test.describe('markdown preview', () => {
     await expect(page.locator('.zc-hint')).toContainText('Alt+V');
     await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('mdprev-md-zen') ?? '{}').hinted)).toBe(true);
     await page.keyboard.press('Escape'); // thoát zen rồi vào lại
+    await expect(page.locator('.pv[data-zen]')).toHaveCount(0);
+    await page.keyboard.press('Escape'); // thoát Zen từ Write để focus ở ô soạn: Esc nữa blur nó, nếu không `f` là chữ gõ vào tài liệu (trước đây test chỉ qua khi trùng nhịp)
     await page.keyboard.press('f');
     await enterZenWrite(page);
     await page.waitForTimeout(300);
@@ -669,12 +733,12 @@ test.describe('markdown preview', () => {
       await page.keyboard.press('Escape');
       await page.keyboard.press('f');
       await enterZenWrite(page); // Zen mở ở Read; 'Word goal' chỉ dùng được ở Write (ở Read hàng đó bị tắt)
-      await expect(page.locator('.zc-corner')).toHaveClass(/\bon\b/);
+      await expect(page.locator('.zc-split')).toBeVisible();
       await page.locator('.zc-more').tap();
       await zSeg(page, 'Word goal', '300').tap();
       await expect(zSeg(page, 'Word goal', '300')).toHaveAttribute('aria-pressed', 'true');
       await expect(page.locator('.zc-menu')).toBeVisible(); // chạm vào card không làm card tắt
-      await page.getByRole('button', { name: 'Read', exact: true }).tap();
+      await page.getByRole('button', { name: 'Read in Zen', exact: true }).tap();
       await expect(page.locator('.pv')).toHaveAttribute('data-zread', '1');
     });
   });
@@ -713,7 +777,7 @@ test.describe('markdown preview', () => {
     }
   }
 
-  test('zen với tài liệu 3000 dòng: không có tác vụ dài kéo lê khi gõ', async ({ page }) => {
+  test('zen với tài liệu 3000 dòng: không có tác vụ dài kéo lê khi gõ', { tag: '@serial' }, async ({ page }) => {
     test.slow(); // WebKit trên máy này chậm gấp vài lần khi chạy song song
     await open(page, Array.from({ length: 3000 }, (_, i) => `line ${i} lorem ipsum dolor sit amet`).join('\n'));
     await select(page, 'line 1500');
@@ -799,7 +863,7 @@ test.describe('markdown preview', () => {
     await newDocument(page);
     await expect(ta(page)).toHaveValue('');
     await fileMenu(page).click();
-    await page.getByRole('button', { name: 'Sample' }).click();
+    await page.getByRole('dialog', { name: 'File', exact: true }).getByRole('button', { name: 'Sample', exact: true }).click();
     await expect(page.locator('.md-doc h1').first()).toHaveText('Better meetings');
   });
 
@@ -847,13 +911,14 @@ test.describe('markdown preview', () => {
 const long = (n: number) => { let md = '# Long\n\n'; let i = 0; while (md.split('\n').length < n) md += `## Section ${++i}\n\n### Considerations\n\n- item a with \`code\` and **bold**\n- item b [link](https://x.dev)\n\n| Issue | Check |\n|-------|-------|\n| a | b |\n\nParagraph text for section ${i}, long enough to look like real prose in a document.\n\n`; return md; };
 
 test.describe('studio nâng cấp', () => {
-  test('tài liệu 3000 dòng: chỉ dựng phần đang thấy, gõ vẫn mượt', async ({ page }) => {
+  test('tài liệu 3000 dòng: chỉ dựng phần đang thấy, gõ vẫn mượt', { tag: '@serial' }, async ({ page }) => {
     await open(page);
     await ta(page).fill(long(3000));
     await expect(page.locator('.pv-modetag')).toHaveText('READY', { timeout: 15000 });
-    expect(await page.locator('.ed-hl .l').count()).toBeLessThan(300);
-    expect(await page.locator('.ed-gutwin div').count()).toBeLessThan(300);
-    const t = await page.evaluate(async () => { const e = document.querySelector('.ed-ta') as HTMLTextAreaElement; e.focus(); e.setSelectionRange(e.value.length, e.value.length); const ts: number[] = []; for (let i = 0; i < 20; i++) { const t0 = performance.now(); document.execCommand('insertText', false, 'x'); await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0))); ts.push(performance.now() - t0); } ts.sort((a, b) => a - b); return ts[10]!; });
+    // READY có thể đến trước khung hình thu cửa sổ dựng (WebKit: ~100 ms, đo 4/5 lần trên cả main): poll thay vì đếm ngay
+    await expect.poll(() => page.locator('.ed-hl .l').count()).toBeLessThan(300);
+    await expect.poll(() => page.locator('.ed-gutwin div').count()).toBeLessThan(300);
+    const t =await page.evaluate(async () => { const e = document.querySelector('.ed-ta') as HTMLTextAreaElement; e.focus(); e.setSelectionRange(e.value.length, e.value.length); const ts: number[] = []; for (let i = 0; i < 20; i++) { const t0 = performance.now(); document.execCommand('insertText', false, 'x'); await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0))); ts.push(performance.now() - t0); } ts.sort((a, b) => a - b); return ts[10]!; });
     expect(t).toBeLessThan(110); // trước khi cửa sổ hoá: ~173ms
     // cuộn tới cuối: lề số dòng và lớp tô vẫn theo kịp
     await ta(page).evaluate((e: HTMLTextAreaElement) => { e.scrollTop = e.scrollHeight; });
@@ -861,7 +926,7 @@ test.describe('studio nâng cấp', () => {
     await expect.poll(async () => Number(await page.locator('.ed-gutwin div').last().innerText()), { timeout: 5000 }).toBeGreaterThan(2900); // cửa sổ dựng bám theo cuộn sau một khung hình
   });
 
-  test('Enter tiếp tục danh sách, Tab thụt mục, Enter ở mục trống thoát, Ctrl+Z lùi từng bước', async ({ page }) => {
+  test('Enter tiếp tục danh sách, Tab thụt mục, Enter ở mục trống thoát, Ctrl+Z lùi từng bước', { tag: '@serial' }, async ({ page }) => {
     await open(page, '- one');
     await ta(page).evaluate((e: HTMLTextAreaElement) => { e.focus(); e.setSelectionRange(5, 5); });
     await page.keyboard.press('Enter');
@@ -888,10 +953,11 @@ test.describe('studio nâng cấp', () => {
     await expect(ta(page)).toHaveValue('one *two*[');
   });
 
-  test('find: đếm, đánh dấu, Enter sang kết quả kế, thay thế, regex sai, Esc đóng', async ({ page, browserName }) => {
+  test('find: đếm, đánh dấu, Enter sang kết quả kế, thay thế, regex sai, Esc đóng', { tag: '@serial' }, async ({ page, browserName }) => {
     await page.addInitScript(() => { try { localStorage.setItem('mdprev-md-wrap', '0'); } catch {} });
     await open(page, 'foo bar foo\nbaz foo\n');
-    await page.getByRole('button', { name: /^find/ }).click();
+    const opener = page.getByRole('button', { name: /^find Find and replace/ });
+    await opener.click();
     const q = page.getByRole('textbox', { name: 'Find', exact: true });
     await q.fill('foo');
     await expect(page.locator('.pv-fcount')).toHaveText('1/3');
@@ -906,11 +972,13 @@ test.describe('studio nâng cấp', () => {
     await page.getByRole('textbox', { name: 'Replace with' }).fill('X');
     await page.getByRole('button', { name: 'replace all' }).click();
     await expect(ta(page)).toHaveValue('X bar X\nbaz X\n');
-    await page.getByRole('button', { name: '.*' }).click();
+    await findRegexToggle(page).click();
     await q.fill('(');
     await expect(page.locator('.pv-fcount')).toHaveText('invalid regex');
     await q.press('Escape');
     await expect(page.locator('.pv-find')).toHaveCount(0);
+    await expect(opener).toBeFocused();
+    await ta(page).focus();
     await page.keyboard.press('Control+z'); // thay tất cả là một bước undo
     if (browserName === 'webkit') await page.keyboard.press('Control+z'); // WebKit dùng chung ngăn xếp undo cho cả ô Find: bước đầu hoàn tác chữ '(' vừa gõ ở ô Find
     await expect(ta(page)).toHaveValue('foo bar foo\nbaz foo\n');
@@ -921,7 +989,7 @@ test.describe('studio nâng cấp', () => {
     await ta(page).focus();
     await page.keyboard.press('Control+f');
     await expect(page.getByRole('textbox', { name: 'Find', exact: true })).toBeFocused();
-    await page.getByRole('button', { name: '.*' }).click();
+    await findRegexToggle(page).click();
     await page.getByRole('textbox', { name: 'Find', exact: true }).fill('([a-z])(\\d)');
     await page.getByRole('textbox', { name: 'Replace with' }).fill('$2$1');
     await expect(page.locator('.pv-fcount')).toHaveText('1/2'); // regex chạy trong worker: đợi có kết quả
@@ -1004,13 +1072,27 @@ test.describe('studio nâng cấp', () => {
     await expect.poll(() => ext.length).toBeGreaterThan(0);
   });
 
+  test('link chia sẻ nhận payload base64url đã percent-encode', async ({ page }) => {
+    const { deflateRawSync } = await import('node:zlib');
+    const payload = deflateRawSync('# 100% ready\n').toString('base64url');
+    const encoded = '%' + payload.charCodeAt(0).toString(16) + payload.slice(1);
+    await page.goto(`${URL_}#d=${encoded}`);
+    await page.getByRole('alertdialog', { name: 'Open shared document' }).getByRole('button', { name: 'OPEN' }).click({ timeout: 5000 });
+    await expect(ta(page)).toHaveValue('# 100% ready\n');
+    await expect(page).toHaveURL(/\/app\/$/);
+  });
+
   test('cuộn hai chiều: kéo bản xem thì editor đi theo, và không kéo nhau vòng tròn', async ({ page }) => {
     await open(page);
     await ta(page).fill(long(600));
     await expect(page.locator('.pv-modetag')).toHaveText('READY');
+    await expect.poll(() => page.locator('.pv-out').evaluate((e) => e.scrollHeight)).toBeGreaterThan(10000); // READY có thể còn là của lần dựng trước: đợi bản dựng 600 dòng thay vào, không thì nó đổi chiều cao giữa cú lăn (main cũng chập chờn ~3/8)
     await page.locator('.pv-out').hover();
     await page.mouse.wheel(0, 2500);
     await expect.poll(() => ta(page).evaluate((e: HTMLTextAreaElement) => e.scrollTop)).toBeGreaterThan(500);
+    // WebKit làm mượt cú lăn chuột (~200 ms): đợi bản xem ngừng cuộn rồi mới đo "đứng yên" (trên main cũng chập chờn ~3/8 nếu đo ngay)
+    let prev = -1;
+    await expect.poll(async () => { const v = await page.locator('.pv-out').evaluate((e) => e.scrollTop); const same = v === prev; prev = v; return same; }, { intervals: [150] }).toBe(true);
     const a = await ta(page).evaluate((e: HTMLTextAreaElement) => e.scrollTop);
     await page.waitForTimeout(600);
     expect(Math.abs((await ta(page).evaluate((e: HTMLTextAreaElement) => e.scrollTop)) - a)).toBeLessThan(2); // đứng yên, không trôi
@@ -1084,7 +1166,7 @@ test.describe('studio nâng cấp', () => {
     await expect(ta(page)).toBeFocused();
   });
 
-  test('lint: nút sửa khoảng trắng cuối dòng, một bước undo', async ({ page }) => {
+  test('lint: nút sửa khoảng trắng cuối dòng, một bước undo', { tag: '@serial' }, async ({ page }) => {
     await open(page, 'a  \nb \nc   \n');
     const insp = await openInspector(page, 'Checks');
     await expect(insp.locator('.pv-insp-issue').first()).toContainText('Trailing whitespace');
@@ -1095,12 +1177,19 @@ test.describe('studio nâng cấp', () => {
     await expect(ta(page)).toHaveValue('a  \nb \nc   \n');
   });
 
-  test('rời khỏi bảng chưa căn thì tự căn lại (một bước undo riêng)', async ({ page }) => {
-    await open(page, '| a | bb |\n|-|-|\n| 1 | 2 |\n\ntext\n');
+  test('rời khỏi bảng không đổi source, Ctrl+Z chỉ hoàn tác lần sửa vừa gõ', { tag: '@serial' }, async ({ page }) => {
+    const table = '| a | bb |\n|-|-|\n| 1 | 2 |\n\ntext\n';
+    await open(page, table);
     await ta(page).evaluate((e: HTMLTextAreaElement) => { e.focus(); e.setSelectionRange(2, 2); });
+    await expect(page.getByRole('toolbar', { name: 'Table', exact: true })).toBeVisible();
     await page.waitForTimeout(400);
-    await page.keyboard.press('ArrowDown'); await page.keyboard.press('ArrowDown'); await page.keyboard.press('ArrowDown'); await page.keyboard.press('ArrowDown');
-    await expect(ta(page)).toHaveValue('| a   | bb  |\n| --- | --- |\n| 1   | 2   |\n\ntext\n');
+    await page.keyboard.press('Control+End');
+    await expect(page.getByRole('toolbar', { name: 'Table', exact: true })).toBeHidden();
+    await expect(ta(page)).toHaveValue(table);
+    await page.keyboard.type('X');
+    await expect(ta(page)).toHaveValue(table + 'X');
+    await page.keyboard.press('Control+z');
+    await expect(ta(page)).toHaveValue(table);
   });
 
   test('tên file vừa phải không bị cắt', async ({ page }) => {
@@ -1202,7 +1291,7 @@ test.describe('studio: transform, trạng thái, palette, pop-out', () => {
   const selbarMore = (page: Page) => page.locator('.pv-selbar [aria-label="More transforms"]');
   const selItem = (page: Page, name: string) => page.locator('.pv-selmenu [role="menuitem"]', { hasText: name });
 
-  test('Transform: sắp xếp dòng (thanh nổi), Title Case và báo khi chưa chọn dòng (Palette), một bước undo', async ({ page }) => {
+  test('Transform: sắp xếp dòng (thanh nổi), Title Case và báo khi chưa chọn dòng (Palette), một bước undo', { tag: '@serial' }, async ({ page }) => {
     await open(page, 'banana\napple\ncherry\n');
     await select(page, 'banana\napple\ncherry');
     await selbarMore(page).click();
@@ -1337,6 +1426,30 @@ test.describe('studio: transform, trạng thái, palette, pop-out', () => {
     await expect(pop.getByText('Waiting for the editor')).toHaveCount(0);
   });
 
+  test('pop-out đổi tiêu đề khi đổi tên và chuyển giữa hai tab cùng nội dung', async ({ page, context }) => {
+    await page.goto(URL_);
+    await ta(page).fill('# Same heading');
+    await ta(page).press('Alt+n');
+    await ta(page).fill('# Same heading');
+    const activeTab = page.locator('.pv-tabgo[aria-current="true"]');
+    const rename = async (name: string) => {
+      await activeTab.click({ button: 'right' });
+      await page.getByRole('menuitem', { name: 'Rename' }).click();
+      const input = page.getByRole('textbox', { name: 'Rename document' });
+      await input.fill(name);
+      await input.press('Enter');
+      await expect(activeTab).toHaveText(name);
+    };
+    const [pop] = await Promise.all([context.waitForEvent('page'), viewOptions(page).click().then(() => page.getByRole('button', { name: /^Pop out preview/ }).click())]);
+    await expect(pop).toHaveTitle('Same heading · Preview');
+    await rename('Second name');
+    await expect(pop).toHaveTitle('Second name · Preview');
+    await page.locator('.pv-tabgo').first().click();
+    await expect(pop).toHaveTitle('Same heading · Preview');
+    await page.locator('.pv-tabgo').nth(1).click();
+    await expect(pop).toHaveTitle('Second name · Preview');
+  });
+
   test('pop-out không nhận phím điều hướng của blog (m, r, h…)', async ({ page, context }) => {
     await open(page);
     const [pop] = await Promise.all([context.waitForEvent('page'), viewOptions(page).click().then(() => page.getByRole('button', { name: /^Pop out preview/ }).click())]);
@@ -1358,7 +1471,7 @@ test.describe('studio: transform, trạng thái, palette, pop-out', () => {
   test('Find regex chạy trong worker: mẫu backtracking thảm hoạ báo timed out và tab vẫn gõ được', async ({ page }) => {
     await open(page, 'a'.repeat(45) + 'b\n');
     await page.getByRole('button', { name: /^find/ }).click();
-    await page.getByRole('button', { name: '.*' }).click();
+    await findRegexToggle(page).click();
     await page.getByRole('textbox', { name: 'Find', exact: true }).fill('(a+)+$');
     await expect(page.locator('.pv-fcount')).toHaveText('timed out', { timeout: 6000 });
     await ta(page).focus();
@@ -1382,7 +1495,7 @@ test.describe('studio: transform, trạng thái, palette, pop-out', () => {
 
 
 test.describe('studio: callout, math, mermaid, splitter, bài mặc định', () => {
-  test('bài mặc định: bài kỹ thuật dùng đủ thành phần, không nguồn gắn kèm, lint sạch', { tag: '@default' }, async ({ page }) => {
+  test('bài mặc định: bài kỹ thuật dùng đủ thành phần, không nguồn gắn kèm, lint sạch', { tag: ['@default', '@serial'] }, async ({ page }) => {
     await open(page);
     await expect(page.locator('.md-doc h1').first()).toHaveText('Better meetings');
     await expect(page.locator('.pv-from')).toHaveCount(0);
@@ -1470,8 +1583,8 @@ test.describe('studio: callout, math, mermaid, splitter, bài mặc định', ()
   test('bài mặc định trên mobile: trang không tràn ngang, menu VIEW nằm gọn trong màn hình', { tag: '@default' }, async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 800 });
     await page.goto(URL_);
-    await expect(viewTab(page, 'Edit')).toHaveAttribute('aria-pressed', 'true'); // điện thoại mở ở Edit (đổi 2026-11-18: không còn mở ở Read để đọc bài mẫu mặc định)
-    await viewTab(page, 'Edit').click();
+    await expect(page.locator('.pv')).toHaveAttribute('data-sview', 'src');
+    await expect(viewTab(page, 'Read')).toBeVisible();
     await expect(ta(page)).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     await openView(page);

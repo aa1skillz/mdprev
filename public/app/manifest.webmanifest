@@ -1,5 +1,5 @@
 {
-  "name": "mdprev",
+  "name": "mdprev — Markdown editor",
   "short_name": "mdprev",
   "description": "Write Markdown with live highlighting and see a clean rendered document. Works offline.",
   "id": "./",

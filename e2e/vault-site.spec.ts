@@ -3,8 +3,9 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileS
 import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
 import { strToU8, unzipSync, zipSync } from 'fflate';
+import { test } from './asset-fixture';
 import { ready } from './helpers';
 
 test.use({ viewport: { width: 1440, height: 900 } });
@@ -20,7 +21,7 @@ function fixtureZip(): Buffer {
   return Buffer.from(zipSync(files));
 }
 
-test('vault: mở zip → báo link hỏng → xuất site → mở bằng file:// thấy wikilink, backlinks, hover preview', async ({ page }) => {
+test('vault: mở zip → báo link hỏng → xuất site → mở bằng file:// thấy wikilink, backlinks, hover preview', async ({ assetPage: page }) => {
   test.setTimeout(90_000);
   await page.goto('/app/');
   await ready(page);
@@ -83,7 +84,7 @@ test('vault: mở zip → báo link hỏng → xuất site → mở bằng file:
   expect(errors).toEqual([]);
 });
 
-test('vault: bản xem hiện ảnh, nhúng đúng phần dưới heading, link mở note khác', async ({ page }) => {
+test('vault: bản xem hiện ảnh, nhúng đúng phần dưới heading, link mở note khác', async ({ assetPage: page }) => {
   test.setTimeout(60_000);
   await page.goto('/app/');
   await ready(page);

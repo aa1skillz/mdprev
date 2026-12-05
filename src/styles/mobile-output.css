@@ -1,0 +1,70 @@
+.pv-output-sheet {
+  box-sizing: border-box;
+  position: fixed;
+  inset: auto 0 0;
+  margin: 0;
+  width: 100%;
+  max-width: none;
+  max-height: 88dvh;
+  padding: 0;
+  padding-bottom: env(safe-area-inset-bottom);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+  background: var(--surface);
+  border: 0;
+  border-top: 1px solid var(--line2);
+  border-radius: 16px 16px 0 0;
+  font: 400 var(--t-base)/1.5 'Be Vietnam Pro', system-ui, sans-serif;
+  overscroll-behavior: contain;
+}
+.pv-output-sheet::backdrop { background: var(--scrim); }
+.pv-output-sheet header {
+  position: sticky;
+  top: 0;
+  min-height: 48px;
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  padding: 0 var(--s3) 0 var(--s4);
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+}
+.pv-output-sheet h2 { min-width: 0; margin: 0; font-size: var(--t-lg); font-weight: 600; line-height: 1.35; }
+.pv-output-sheet header button:last-child { margin-inline-start: auto; }
+.pv-output-sheet h2:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.pv-output-body { padding: var(--s3) var(--s4); }
+.pv-output-name { overflow-wrap: anywhere; }
+.pv-output-sheet p[data-error] { color: var(--err); }
+.pv-output-sheet p { margin: var(--s2) 0; color: var(--sub); }
+.pv-output-sheet h3 {
+  margin: var(--s4) 0 0;
+  color: var(--sub);
+  font-size: var(--t-sm);
+  font-weight: 600;
+}
+.pv-output-sheet button {
+  min-height: 44px;
+  min-width: 44px;
+  color: var(--ink);
+  background: transparent;
+  border: 0;
+  padding: var(--s2);
+  font: inherit;
+  cursor: pointer;
+}
+.pv-output-body button {
+  min-height: 48px;
+  width: 100%;
+  padding-inline: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0 var(--s2);
+  text-align: start;
+  border-bottom: 1px solid var(--line);
+}
+.pv-output-body button small { font-size: var(--t-sm); color: var(--sub); }
+.pv-output-body section + button { margin-top: var(--s2); }
+@media (hover: hover) { .pv-output-sheet button:hover { background: var(--hover); } }
+.pv-output-sheet button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }

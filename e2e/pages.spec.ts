@@ -63,12 +63,12 @@ test.describe('trang tĩnh công khai', () => {
   });
 
   test.describe('điện thoại thật (isMobile)', () => {
-    test.use({ viewport: { width: 412, height: 823 }, deviceScaleFactor: 1.75, isMobile: true, hasTouch: true });
+    test.use({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1.75, isMobile: true, hasTouch: true });
     for (const path of STATIC) {
       test(`${path}: bố cục không rộng hơn màn hình`, async ({ page }) => {
         await page.goto(path);
-        expect(await page.evaluate(() => innerWidth)).toBe(412);
-        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(412);
+        expect(await page.evaluate(() => innerWidth)).toBe(390);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
       });
     }
   });
@@ -77,6 +77,7 @@ test.describe('trang tĩnh công khai', () => {
     await page.goto('/guides/');
     const links = page.locator('.guide-list a');
     await expect(links).toHaveCount(6);
+    await expect(links.filter({ hasText: 'Export Markdown to PDF, Word, EPUB and More' })).toHaveAttribute('href', '/guides/markdown-to-pdf-word-and-slides/');
     await links.first().click();
     await expect(page.locator('h1')).toHaveCount(1);
     await expect(page.locator('article.art')).toBeVisible();

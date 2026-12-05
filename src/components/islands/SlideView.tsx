@@ -53,15 +53,25 @@ export function SlideView({ html, doc, dt, fixed = false, landscape = false, rev
     if (c && over) {
       const edgeB = hasMore ? H - STRIP : H, cr = cv.getBoundingClientRect(), s = cr.height / Math.max(1, H);
       const w = document.createTreeWalker(c, NodeFilter.SHOW_TEXT), rg = document.createRange();
+      const lines: [number, number][] = [];
       cutB = edgeB;
       for (let nd = w.nextNode(); nd; nd = w.nextNode()) {
         if (!nd.nodeValue?.trim()) continue;
         rg.selectNodeContents(nd);
         for (const r of Array.from(rg.getClientRects())) {
           const t = (r.top - cr.top) / s, b = (r.bottom - cr.top) / s;
-          if (t < edgeB && b > edgeB) cutB = Math.min(cutB, t);
-          if (hasLess && t < 0 && b > 0) cutT = Math.max(cutT, b);
+          if (t < H && b > 0) lines.push([t, b]);
         }
+      }
+      // Các cột có thể lệch dòng. Gộp các hộp chữ giao nhau theo chiều dọc trước khi cắt,
+      // để mép vừa tránh được một dòng không vắt qua dòng ở cột bên cạnh.
+      lines.sort(([a], [b]) => a - b);
+      let top = -Infinity, bottom = -Infinity;
+      for (const [t, b] of lines) {
+        if (t >= bottom) top = t;
+        bottom = Math.max(bottom, b);
+        if (top < edgeB && bottom > edgeB) cutB = Math.max(0, top);
+        if (hasLess && top < 0) cutT = bottom;
       }
     }
     cv.style.clipPath = over ? `inset(${cutT}px 0 ${Math.max(0, H - cutB)}px 0)` : '';

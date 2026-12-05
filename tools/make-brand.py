@@ -1,49 +1,44 @@
 #!/usr/bin/env python3
-"""Sinh đường nét (path) của logo mdprev từ phông thật, để favicon, header và ảnh OG không phụ thuộc phông hệ thống.
-Cần fonttools và brotli (python3 -m venv /tmp/ft && /tmp/ft/bin/pip install fonttools brotli). Chạy: /tmp/ft/bin/python tools/make-brand.py
-Ghi: public/favicon.svg, src/components/brand-mark.json và brand-wordmark.json (path cho BrandLogo.astro và make-og.cjs)."""
+"""Sinh favicon từ outline đã lưu. Truyền thư mục SVG của thiết kế để nhập outline mới."""
+import argparse
 import json
-from fontTools.ttLib import TTFont
-from fontTools.pens.svgPathPen import SVGPathPen
-from fontTools.pens.transformPen import TransformPen
-from fontTools.pens.boundsPen import BoundsPen
+from pathlib import Path
+from xml.etree import ElementTree
 
-def glyph(path, ch, xheight_px, cx, baseline):
-    f = TTFont(path); gs = f.getGlyphSet(); name = f.getBestCmap()[ord(ch)]
-    xh = f['OS/2'].sxHeight or 500
-    s = xheight_px / xh
-    bp = BoundsPen(gs); gs[name].draw(bp); x0, _, x1, _ = bp.bounds
-    tx = cx - (x0 + x1) / 2 * s
-    pen = SVGPathPen(gs, ntos=lambda v: ('%.2f' % v).rstrip('0').rstrip('.'))
-    gs[name].draw(TransformPen(pen, (s, 0, 0, -s, tx, baseline)))
-    return pen.getCommands()
+ROOT = Path(__file__).resolve().parents[1]
+COMPONENTS = ROOT / 'src/components'
+SVG_NS = {'svg': 'http://www.w3.org/2000/svg'}
 
-# V2 (Cris chọn phương án A): con trỏ soạn thảo (vạch đứng mảnh) trên trang gập, thay chữ m
-M = 'M12.5 10h2.6v16h-2.6z'
-json.dump({'cur': M}, open('src/components/brand-mark.json', 'w'))
 
-def run(path, text, size_px, x0, baseline, track=0.0, kern=None):
-    """Đặt chuỗi glyph liên tiếp theo advance của phông; trả (path d, bề rộng px)."""
-    f = TTFont(path); gs = f.getGlyphSet(); cmap = f.getBestCmap(); upm = f['head'].unitsPerEm
-    s = size_px / upm; x = x0; ds = []
-    for ch in text:
-        n = cmap[ord(ch)]
-        pen = SVGPathPen(gs, ntos=lambda v: ('%.2f' % v).rstrip('0').rstrip('.'))
-        gs[n].draw(TransformPen(pen, (s, 0, 0, -s, x, baseline)))
-        ds.append(pen.getCommands()); x += gs[n].width * s + track * size_px
-    return ' '.join(ds), x - x0 - track * size_px
-MD, MDW = run('tools/fonts/jetbrains-mono-latin-500-normal.woff2', 'md', 18, 0, 17, -0.05)
-PV, PVW = run('tools/fonts/newsreader-latin-400-italic.woff2', 'prev', 20.2, MDW + 0.6, 17, -0.012)
-W = MDW + 0.6 + PVW
-json.dump({'md': MD, 'prev': PV, 'w': round(W, 2), 'h': 24}, open('src/components/brand-wordmark.json', 'w'))
+def import_outline(source, target):
+    svg = ElementTree.parse(source).getroot()
+    group = svg.find('svg:g', SVG_NS)
+    outline = {
+        'viewBox': svg.attrib['viewBox'],
+        'paths': [path.attrib for path in group.findall('svg:path', SVG_NS)],
+    }
+    if 'transform' in group.attrib:
+        outline['transform'] = group.attrib['transform']
+    target.write_text(json.dumps(outline, indent=2) + '\n', encoding='utf-8')
 
-def svg(body, fold, glyph, dbody=None, dfold=None, dglyph=None):
-    style = f'<style>.s{{fill:{body}}}.a{{fill:{fold}}}.g{{fill:{glyph}}}'
-    if dbody: style += f'@media(prefers-color-scheme:dark){{.s{{fill:{dbody}}}.a{{fill:{dfold}}}.g{{fill:{dglyph}}}}}'
-    style += '</style>'
-    return ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">' + style +
-            '<path class="s" d="M2 2h20l8 8v20H2z"/><path class="a" d="M22 2v8h8z"/>'
-            f'<path class="g" d="{M}"/></svg>\n')
-# thân accent xanh mực, góc gập là mặt sau trang (xanh nhạt), con trỏ trắng; theme tối: xanh nhạt, con trỏ tối
-open('public/favicon.svg', 'w').write(svg('#1e5ba1', '#9cc0ee', '#ffffff', '#7fb0f2', '#d6e6fb', '#16233a'))
-print('ok', len(M))
+
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument('source', type=Path, nargs='?', help='Thư mục chứa mark.svg và wordmark.svg')
+args = parser.parse_args()
+if args.source:
+    for name in ('mark', 'wordmark'):
+        import_outline(args.source / f'{name}.svg', COMPONENTS / f'brand-{name}.json')
+
+mark = json.loads((COMPONENTS / 'brand-mark.json').read_text(encoding='utf-8'))
+paths = ''.join(f'<path d="{path["d"]}" transform="{path["transform"]}"/>' for path in mark['paths'])
+favicon = f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="{mark['viewBox']}" role="img" aria-labelledby="title">
+  <title id="title">mdprev</title>
+  <style>
+    .disc {{ fill: #5e3f7c }} .letter {{ fill: #fcfcfc }}
+    @media (prefers-color-scheme: dark) {{ .disc {{ fill: #c4aae4 }} .letter {{ fill: #181613 }} }}
+  </style>
+  <circle class="disc" cx="16" cy="16" r="16"/>
+  <g class="letter" fill-rule="evenodd" transform="translate(1.92 1.92) scale(.88)">{paths}</g>
+</svg>
+'''
+(ROOT / 'public/favicon.svg').write_text(favicon, encoding='utf-8')

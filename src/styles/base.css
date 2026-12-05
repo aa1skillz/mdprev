@@ -30,7 +30,7 @@ a:hover {
   color:var(--link-h)
 }
 ::selection {
-  background:color-mix(in oklch, var(--accent) 22%, var(--bg))
+  background:var(--selection-bg)
 }
 a:focus {
   outline:none

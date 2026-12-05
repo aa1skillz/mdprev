@@ -2,10 +2,13 @@
 
 export const VARS = [
   'bg', 'ink', 'body', 'sub', 'dim', 'line', 'line2', 'hover',
-  'code-bg', 'code-fg', 'code-line', 'code-label', 'code-btn', 'code-hover', 'accent', 'link', 'link-h', 'warn', 'err', 'ok',
+  'accent', 'link', 'link-h', 'warn', 'err', 'ok', // màu tài liệu theo theme hiện tại
+  'code-bg', 'code-fg', 'code-line', 'code-label', 'code-btn', 'code-hover',
   'shiki-foreground', 'shiki-background', 'shiki-token-keyword', 'shiki-token-string', 'shiki-token-string-expression',
   'shiki-token-comment', 'shiki-token-constant', 'shiki-token-function', 'shiki-token-parameter', 'shiki-token-punctuation', 'shiki-token-link',
+  'rs', 'rl', // hệ số cỡ chữ / nhịp dòng của Preview size (md-doc.css): không phải màu, mặc định 1; file xuất luôn ở cỡ gốc
 ];
+const UNIT = new Set(['rs', 'rl']);
 
 /** Bỏ thuộc tính phục vụ giao diện (data-line, nút Copy) khỏi HTML xuất ra. */
 export function cleanHtml(html: string): string {
@@ -25,7 +28,7 @@ const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replac
 
 /** Giá trị các biến màu hiện tại (đúng theme và accent đang chọn) dưới dạng khối `:root{…}`. */
 export function resolveVars(get: (name: string) => string): string {
-  return ':root{' + VARS.map((v) => `--${v}:${get('--' + v).trim()}`).join(';') + '}';
+  return ':root{' + VARS.map((v) => `--${v}:${UNIT.has(v) ? '1' : get('--' + v).trim()}`).join(';') + '}';
 }
 
 export function standaloneHtml(opts: { title: string; bodyHtml: string; css: string; vars: string; docStyle?: string; extra?: string }): string {

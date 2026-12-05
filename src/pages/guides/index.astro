@@ -4,17 +4,16 @@ import { breadcrumbs } from '../../lib/site/jsonld';
 import { GUIDES } from '../../lib/site/guides';
 import { url } from '../../lib/url';
 
-const DESC = 'Short guides: publishing notes as a site, password share links, Markdown to PDF, Word and EPUB, and agent skills: installing one, what is inside, what it costs.';
+const DESC = 'Guides to Markdown exports, vault publishing and password links, plus how to install agent skills, read SKILL.md and estimate context cost.';
 ---
 <Page title="Guides: Markdown and agent skills" description={DESC} path="/guides/" current="guides"
   jsonLd={[breadcrumbs([{ name: 'mdprev', path: '/' }, { name: 'Guides', path: '/guides/' }], Astro.site)]}>
-  <section class="pg-hero" style="padding-bottom:28px">
-    <span class="st-lbl">Guides</span>
-    <h1>Guides: Markdown and agent skills</h1>
-    <p class="pg-lead">Short and sourced. Each one says what it is based on and when it was last checked.</p>
+  <section class="pg-hero pg-sheet">
+    <h1>Guides to Markdown and agent skills</h1>
+    <p class="pg-lead">Export a document, share a draft, publish your notes or learn how agent skills work.</p>
   </section>
   <ul class="guide-list">
-    {GUIDES.map((g) => <li><time datetime={g.date}>{g.date}</time><br /><a href={url(g.path)}>{g.title}</a><p>{g.text}</p></li>)}
+    {GUIDES.map((g) => <li><h2><a href={url(g.path)}>{g.title}</a></h2><p>{g.text}</p><time datetime={g.date}>{g.date}</time></li>)}
   </ul>
-  <p class="pg-alt" style="margin:22px 0 56px">What else is free in the editor, and what it costs elsewhere: <a href={url('/features/')}>features compared with paid plans</a>.</p>
+  <p class="pg-alt" style="margin:22px 0 56px"><a href={url('/features/')}>Explore the editor’s features</a>.</p>
 </Page>

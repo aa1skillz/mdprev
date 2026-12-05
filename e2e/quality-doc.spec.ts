@@ -8,20 +8,34 @@ import { expect, test, type Page } from '@playwright/test';
 import { viewTab } from './helpers';
 
 const DOC = readFileSync('e2e/fixtures/quality-doc.md', 'utf8').replace(/\r\n/g, '\n');
+const PREVIEW_TIMEOUT = 25_000;
 
-/** Nạp tài liệu, chuyển sang Read, cuộn qua từng tiêu đề để các sơ đồ (vẽ lười khi tới gần màn hình) được dựng. */
-async function loadDoc(page: Page): Promise<void> {
+async function openDoc(page: Page): Promise<void> {
   await page.goto('/app/');
   await page.locator('.ed-ta').fill(DOC);
-  await viewTab(page, 'Read').click();
-  await expect(page.locator('.md-doc h2').first()).toBeVisible();
-  const heads = page.locator('.md-doc h2, .md-doc h3');
-  const n = await heads.count();
-  for (let i = 0; i < n; i++) { await heads.nth(i).evaluate((e) => e.scrollIntoView({ block: 'center' })); await page.waitForTimeout(120); }
-  await expect(page.locator('.md-doc svg[aria-roledescription]')).toHaveCount(4, { timeout: 25_000 });
+  if ((page.viewportSize()?.width ?? 900) <= 640) await page.getByRole('group', { name: 'Markdown keys' }).getByRole('button', { name: 'Read', exact: true }).click();
+  else await viewTab(page, 'Read').click();
+}
+
+/** Nạp tài liệu, chuyển sang Read và đợi từng sơ đồ vẽ lười ngay tại vị trí của nó. */
+async function loadDoc(page: Page): Promise<void> {
+  await openDoc(page);
+  const diagrams = page.locator('.md-doc :is(.cb[data-mermaid], figure.mermaid)');
+  const svg = 'svg[aria-roledescription]';
+  // Dùng chung thời gian chờ cho HTML từ worker và cho SVG vẽ lười.
+  await test.step('Chờ bản xem dựng đủ bốn sơ đồ', async () => {
+    await expect(diagrams).toHaveCount(4, { timeout: PREVIEW_TIMEOUT });
+    // Cuộn bằng ý định người đọc: dừng rd.hold của chuyển Edit → Read trước khi đi qua các sơ đồ.
+    await page.locator('.pv-out').dispatchEvent('wheel', { deltaY: 1 });
+    for (let i = 0; i < 4; i++) {
+      // Giữ khối trong khung nhìn để IntersectionObserver kịp mở cổng render.
+      await diagrams.evaluateAll((blocks, index) => blocks[index]!.scrollIntoView({ block: 'center' }), i);
+      await expect(diagrams.nth(i).locator(svg)).toHaveCount(1, { timeout: PREVIEW_TIMEOUT });
+    }
+    await expect(page.locator('.md-doc').locator(svg)).toHaveCount(4);
+  }, { timeout: PREVIEW_TIMEOUT });
   await page.evaluate(() => document.fonts.ready);
   await page.locator('.md-doc h1').first().evaluate((e) => e.scrollIntoView({ block: 'start' }));
-  await page.waitForTimeout(300);
 }
 
 /** Số đo typography/khoảng cách không phụ thuộc màu, để so Light với Dark. */
@@ -135,6 +149,7 @@ for (const scheme of ['light', 'dark'] as const) {
     test.use({ viewport: { width: 1440, height: 900 }, colorScheme: scheme });
     test('chữ trong node có màu nền riêng đọc được (tương phản ≥ 4.5)', async ({ page }) => {
       await loadDoc(page);
+      await expect(page.locator('html')).toHaveAttribute('data-theme', scheme);
       const r = await page.evaluate(() => {
         const cx = document.createElement('canvas').getContext('2d')!;
         const rgb = (c: string) => { cx.fillStyle = '#000'; cx.fillStyle = c; cx.fillRect(0, 0, 1, 1); const d = cx.getImageData(0, 0, 1, 1).data; return [d[0]!, d[1]!, d[2]!]; };
@@ -160,10 +175,8 @@ test('Light và Dark: typography và khoảng cách giống hệt (chỉ màu kh
   for (const scheme of ['light', 'dark'] as const) {
     const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: scheme });
     const page = await ctx.newPage();
-    await page.goto('/app/');
-    await page.locator('.ed-ta').fill(DOC);
-    await viewTab(page, 'Read').click();
-    await expect(page.locator('.md-doc h2').first()).toBeVisible();
+    await openDoc(page);
+    await expect(page.locator('.md-doc h2').first()).toBeVisible({ timeout: PREVIEW_TIMEOUT });
     await page.evaluate(() => document.fonts.ready);
     await page.waitForTimeout(400);
     out[scheme] = await metrics(page);

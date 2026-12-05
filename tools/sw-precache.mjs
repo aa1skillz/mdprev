@@ -55,7 +55,9 @@ while (queue.length) {
   // worker dựng Markdown và các chunk nó nạp động (pipeline, Shiki) là lõi: thiếu một cái là worker chết khi offline.
   // Trừ công thức và sơ đồ (KaTeX, Mermaid): chỉ cần khi tài liệu có, tải nền sau.
   // pipeline.*: bản dựng ở luồng chính khi worker không chạy được (nạp động từ render-client): cũng là lõi
-  for (const o of other) add(o, isCore && (isWorker(o) || /\/pipeline\.[\w-]+\.js$/.test(o) || ((isWorker(u) || /\/pipeline\.[\w-]+\.js$/.test(u)) && !/math|katex|mermaid/i.test(o))));
+  // Công cụ soạn/đọc cơ bản, gồm Output và các đường xuất đã thuộc lõi trước khi tách chunk.
+  const EDIT_LAZY = /\/(StudioFind|ReadFind|ReadNotes|ImageLightbox|ZenCards|MobileDocuments|MobileOutput|InspectorPanel|usePhoneSheet|mobile-read-chrome|phone-viewport|phone-key-menu|welcome-paste|chrome-tooltip|mobile-mode-tips|ShellDialogs|StudioAssets|StudioHistory|StudioSlides|export-html-css|studio-export-files|studio-file-import|studio-print|studio-take-over)\.[\w-]+\.js$/;
+  for (const o of other) add(o, isCore && (isWorker(o) || /\/pipeline\.[\w-]+\.js$/.test(o) || EDIT_LAZY.test(o) || ((isWorker(u) || /\/pipeline\.[\w-]+\.js$/.test(u)) && !/math|katex|mermaid/i.test(o))));
 }
 
 // kiểm tra: mọi import tĩnh của một file lõi cũng phải là lõi (nếu không, trang offline sẽ hỏng)

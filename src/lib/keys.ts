@@ -1,5 +1,5 @@
 /** Phím tắt toàn cục của app: phím đơn (ngoài ô nhập) và ⌘/Ctrl+/ (mở Palette ở mọi nơi, kể cả trong ô soạn). Hàm thuần. */
-export type KeyAction = { type: 'search' } | { type: 'help' } | { type: 'theme' } | { type: 'focus' } | { type: 'escape' } | { type: 'none' };
+export type KeyAction = { type: 'search' } | { type: 'help' } | { type: 'theme' } | { type: 'focus' } | { type: 'escape' } | { type: 'size'; dir: 1 | -1 } | { type: 'note'; note: boolean } | { type: 'none' };
 
 export interface KeyEventLike { key: string; metaKey?: boolean; ctrlKey?: boolean; altKey?: boolean; targetTag?: string }
 
@@ -17,5 +17,11 @@ export function handleKey(e: KeyEventLike, searchOpen: boolean): { action: KeyAc
   if (k === 'd') return { action: { type: 'theme' }, preventDefault: false };
   if (k === 'f') return { action: { type: 'focus' }, preventDefault: false };
   if (k === '/') return { action: { type: 'search' }, preventDefault: true };
+  // cỡ chữ của bề mặt đang đọc (Read, Zen Read): chỉ phím trần; ⌘/Ctrl +/− là zoom của trình duyệt và đã bị chặn ở trên
+  if (e.key === '+' || e.key === '=') return { action: { type: 'size', dir: 1 }, preventDefault: false };
+  if (e.key === '-') return { action: { type: 'size', dir: -1 }, preventDefault: false };
+  // highlight (h) / highlight + ghi chú (n) khi bản xem có vùng chọn: islands/ReadNotes.tsx nghe trên bus và tự kiểm vùng chọn
+  if (e.key === 'h' || e.key === 'n') return { action: { type: 'note', note: e.key === 'n' }, preventDefault: false };
   return none;
 }
+

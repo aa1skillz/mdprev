@@ -16,6 +16,7 @@ import SiteFooter from '../components/SiteFooter.astro';
 /** Trang tĩnh công khai (không có editor, không có JavaScript riêng): header, nội dung, footer. */
 interface Props {
   title: string;
+  titleFull?: string;
   description: string;
   path: string;
   current?: 'inspector' | 'guides' | 'privacy' | undefined;
@@ -24,9 +25,9 @@ interface Props {
   jsonLd?: object[];
   noindex?: boolean;
 }
-const { title, description, path, current, ogType = 'website', jsonLd = [], noindex = false, ogImage = '/og.png' } = Astro.props;
+const { title, titleFull, description, path, current, ogType = 'website', jsonLd = [], noindex = false, ogImage = '/og.png' } = Astro.props;
 ---
-<Base view="page" shell={false} title={title} description={description} path={path} ogType={ogType} jsonLd={jsonLd} noindex={noindex} ogImage={ogImage}>
+<Base view="page" shell={false} title={title} {...(titleFull === undefined ? {} : { titleFull })} description={description} path={path} ogType={ogType} jsonLd={jsonLd} noindex={noindex} ogImage={ogImage}>
   <Fragment slot="head">
     {/* Phông của chữ đầu trang tải song song với CSS: không có thì chữ đổi phông sau lần vẽ đầu và đẩy cả bài (CLS 0.23 trên guide, mobile). */}
     {[nr400, nr600, bv400, bv500].map((f) => <link rel="preload" as="font" type="font/woff2" href={f} crossorigin="anonymous" />)}

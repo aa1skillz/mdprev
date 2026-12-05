@@ -1,5 +1,5 @@
 /** Link chia sẻ có mật khẩu (`#e=`): thẻ tạo link và thẻ mở link. Nạp lười cùng share-crypt. Mật khẩu chỉ nằm trong state của thẻ này. */
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { canEncrypt, decryptShare, encryptShare, peekShare } from '../../lib/studio/share-crypt';
 import type { SharedDoc } from '../../lib/studio/share';
 
@@ -25,10 +25,12 @@ export default function ShareDialog(p: ShareDialogProps) {
   const [show, setShow] = useState(false);
   const [err, setErr] = useState('');
   const inp = useRef<HTMLInputElement>(null);
+  const live = useRef(true);
   const ok = canEncrypt();
   const peek = p.mode === 'open' && p.payload ? peekShare(p.payload) : null;
   const expired = !!peek?.expiresAt && peek.expiresAt <= Date.now();
-  useEffect(() => { inp.current?.focus(); }, []);
+  useLayoutEffect(() => { inp.current?.focus(); return () => { live.current = false; }; }, []);
+  const close = (message?: string) => { live.current = false; p.onClose(message); };
 
   const submit = async () => {
     if (busy || !ok) return;
@@ -38,15 +40,17 @@ export default function ShareDialog(p: ShareDialogProps) {
     if (p.mode === 'new' && p.doc) {
       let payload: string;
       try { payload = await encryptShare(p.doc, pw, days ? { expiresAt: Date.now() + days * 86_400_000 } : {}); } catch { setBusy(false); setErr('Could not encrypt in this browser.'); return; }
+      if (!live.current) return;
       const url = `${location.origin}${location.pathname}#e=${payload}`;
       setPw('');
       if (url.length > 16000) { setBusy(false); p.onClose(`TOO LARGE FOR A LINK (${Math.round(p.doc.md.length / 1024)} KB), USE EXPORT`); return; }
       const copied = await (p.copy?.(url) ?? Promise.resolve(false));
-      p.onClose(copied ? 'COPIED PROTECTED LINK · SEND THE PASSWORD SEPARATELY' : 'COULD NOT COPY THE LINK');
+      if (live.current) close(copied ? 'COPIED PROTECTED LINK · SEND THE PASSWORD SEPARATELY' : 'COULD NOT COPY THE LINK');
       return;
     }
     if (p.mode === 'open' && p.payload) {
       const d = await decryptShare(p.payload, pw);
+      if (!live.current) return;
       setBusy(false);
       if (!d) { setErr(BAD); inp.current?.select(); return; }
       setPw('');
@@ -54,10 +58,10 @@ export default function ShareDialog(p: ShareDialogProps) {
     }
   };
   const key = (ev: KeyboardEvent) => {
-    if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); p.onClose(p.mode === 'open' ? 'SHARED DOCUMENT NOT OPENED' : undefined); }
+    if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); close(p.mode === 'open' ? 'SHARED DOCUMENT NOT OPENED' : undefined); }
     else if (ev.key === 'Enter' && !ev.isComposing && (ev.target as HTMLElement).tagName === 'INPUT') { ev.preventDefault(); void submit(); }
   };
-  const cancel = <button type="button" onClick={() => p.onClose(p.mode === 'open' ? 'SHARED DOCUMENT NOT OPENED' : undefined)}>{expired || !ok ? 'Close' : 'Cancel'}</button>;
+  const cancel = <button type="button" onClick={() => close(p.mode === 'open' ? 'SHARED DOCUMENT NOT OPENED' : undefined)}>{expired || !ok ? 'Close' : 'Cancel'}</button>;
 
   if (!ok) return (
     <div class="pv-guard pv-urldlg pv-sharedlg" role="alertdialog" aria-label="Password-protected link" data-focus-hide onKeyDown={key}>

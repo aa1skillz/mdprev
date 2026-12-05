@@ -5,7 +5,7 @@ test('empty state có nút, Properties sửa được, Revert all không ngắt 
   await page.goto('/app/');
   await ready(page);
   const ta = page.locator('.ed-ta');
-  await page.getByRole('button', { name: 'Start writing' }).click({ timeout: 3000 }).catch(() => undefined); // thẻ chào phủ lên preview trống: tắt nó thì mới thấy khối "Nothing to preview" bên dưới
+  await page.getByRole('button', { name: /Start writing$/ }).click({ timeout: 3000 }).catch(() => undefined); // thẻ chào phủ lên preview trống: tắt nó thì mới thấy khối "Nothing to preview" bên dưới
   await ta.fill('');
   await expect(page.getByRole('button', { name: 'Load sample' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Paste from clipboard' })).toBeVisible();
@@ -19,10 +19,12 @@ test('empty state có nút, Properties sửa được, Revert all không ngắt 
   await t.press('Enter');
   await expect(ta).toHaveValue(/title: "New: title"\ntags: \[a, b\]/);
 
-  await page.getByText('History', { exact: true }).first().click();
-  await page.getByRole('button', { name: 'changes' }).first().click();
-  const rev = page.getByRole('button', { name: /revert all/i });
+  await page.getByRole('tab', { name: 'History', exact: true }).click();
+  const history = page.getByRole('region', { name: 'Changes and history' });
+  await history.getByRole('button', { name: 'CHANGES', exact: true }).click();
+  const rev = history.getByRole('button', { name: 'REVERT ALL', exact: true });
   await expect(rev).toBeVisible();
+  await expect(rev).toBeEnabled();
   expect((await rev.boundingBox())!.height).toBeLessThan(24);
 
   await page.getByRole('button', { name: /words/ }).first().click();

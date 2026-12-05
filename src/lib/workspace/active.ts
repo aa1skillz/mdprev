@@ -1,5 +1,6 @@
 /** Workspace đang mở, lưu đồng bộ ở localStorage (đọc được từ script đầu trang). Bị chặn (private mode) thì bỏ qua. */
 export const ACTIVE_KEY = 'mdprev-ws';
+export const EDITOR_LOCK = 'mdprev-editor';
 
 export function getActiveId(): string | null {
   try { return localStorage.getItem(ACTIVE_KEY); } catch { return null; }

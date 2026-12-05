@@ -40,6 +40,25 @@ test.describe('theme tài liệu', () => {
     expect(await page.locator('.pv .md-doc p').first().evaluate((e) => getComputedStyle(e).color)).toBe('rgb(59, 47, 37)');
   });
 
+  test('Custom CSS lỗi giữ bản tốt đang áp và báo lỗi trong dialog', async ({ page }) => {
+    await openApp(page);
+    const css = '.md-doc h1 { outline: 3px solid lime; }';
+    const invalid = '.md-doc h1 { color: red';
+    let dlg = await pickTheme(page, 'Sepia');
+    await dlg.locator('summary', { hasText: 'Custom CSS' }).click();
+    await dlg.getByLabel('Custom CSS').fill(css);
+    await dlg.getByRole('button', { name: 'Apply CSS' }).click();
+    await expect.poll(() => page.locator('#pv-user-css').textContent()).toBe(css);
+    dlg = await pickTheme(page, 'Sepia');
+    await dlg.locator('summary', { hasText: 'Custom CSS' }).click();
+    await dlg.getByLabel('Custom CSS').fill(invalid);
+    await dlg.getByRole('button', { name: 'Apply CSS' }).click();
+    await expect(dlg.getByRole('alert')).toContainText(/CSS.*Unclosed block/i);
+    await expect.poll(() => page.locator('#pv-user-css').textContent()).toBe(css);
+    await page.reload();
+    await expect.poll(() => page.locator('#pv-user-css').textContent()).toBe(css);
+  });
+
   test('link chia sẻ mang theme token; bên nhận áp cho lần xem đó, không lưu; CSS tuỳ ý không đi theo link', async ({ page, context, browserName }) => {
     test.skip(browserName !== 'chromium', 'quyền clipboard chỉ cấp được trên Chromium');
     await context.grantPermissions(['clipboard-read', 'clipboard-write']);

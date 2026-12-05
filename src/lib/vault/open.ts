@@ -5,9 +5,11 @@
  */
 import type { FileLike } from '../skills/import/from-files';
 import { fromVfs, type WsImage } from '../workspace/model';
-import { putWorkspace } from '../workspace/store';
-import { newId } from '../workspace/active';
+import { deleteWorkspace, putWorkspace, revisionOf } from '../workspace/store';
+import { newId, setActiveId } from '../workspace/active';
 import { putAsset } from '../studio/assets';
+import { KEYS, readString } from '../storage';
+import { url } from '../url';
 import { readVaultFiles, readVaultZip, type VaultImageIn } from './import';
 
 /** Lỗi đọc vault, thông báo hiện thẳng cho người dùng. */
@@ -30,8 +32,9 @@ export async function storeImages(images: VaultImageIn[]): Promise<{ stored: WsI
   return { stored, failed };
 }
 
-/** `files`: từ `<input webkitdirectory>` (đường dẫn có thư mục gốc đã chọn). Trả id workspace đã lưu. */
-export async function openVault(src: { zip: File } | { files: File[] }): Promise<string> {
+/** `files`: từ `<input webkitdirectory>` (đường dẫn có thư mục gốc đã chọn). */
+export async function openVault(src: { zip: File } | { files: File[] }, writable: () => boolean, save: () => false | Promise<boolean> | undefined): Promise<void> {
+  if (!writable() || await save() === false) return;
   let name: string;
   let read;
   if ('zip' in src) {
@@ -45,12 +48,28 @@ export async function openVault(src: { zip: File } | { files: File[] }): Promise
   const now = Date.now();
   const ws = fromVfs(read.vfs, { id: newId(), name, label: name, now, kind: 'vault' });
   if (!ws.files.length) throw new VaultError('No Markdown files (.md) found there.');
+  if (!writable()) return;
   const { stored, failed } = await storeImages(read.images);
   const imgPaths = new Set(stored.map((s) => s.path));
   ws.images = stored;
   // ảnh đã nhận không còn là "file không chép"; ảnh bị bỏ ghi kèm lý do
   ws.skipped = [...ws.skipped.filter((s) => !imgPaths.has(s.path) && !read.dropped.some((d) => d.path === s.path) && !failed.some((f) => f.path === s.path)), ...read.dropped, ...failed]
     .sort((a, b) => (a.path < b.path ? -1 : 1));
-  await putWorkspace(ws);
-  return ws.id;
+  let opened = false;
+  try {
+    if (!writable()) return;
+    const saved = await putWorkspace(ws);
+    if (!writable()) {
+      await deleteWorkspace(saved.id, revisionOf(saved));
+      return;
+    }
+    setActiveId(saved.id);
+    opened = true;
+    location.assign(url('/app/'));
+  } finally {
+    if (!opened && stored.length) {
+      const { releaseImages } = await import('./release');
+      await releaseImages(stored.map((image) => image.id), [readString(KEYS.md) ?? '', readString(KEYS.mdPrev) ?? '']);
+    }
+  }
 }

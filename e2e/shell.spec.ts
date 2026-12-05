@@ -16,7 +16,7 @@ test.describe('header chung', () => {
       await ready(page);
       const bar = page.locator('.appbar');
       await expect(bar).toBeVisible();
-      await expect(bar.locator('.appbar-mark')).toBeVisible(); // logo là SVG; tên truy cập của liên kết là "mdprev"
+      await expect(bar.locator('.appbar-brand > svg.appbar-word')).toBeVisible(); // logo là SVG; tên truy cập của liên kết là "mdprev"
       await expect(bar.getByRole('link', { name: 'mdprev', exact: true })).toBeVisible();
       await expect(bar.locator('a.appbar-brand')).toHaveAttribute('href', /\/$/);
       await expect(bar.getByRole('button', { name: 'Switch theme' })).toBeVisible();
@@ -44,6 +44,61 @@ test.describe('header chung', () => {
       await ctx.close();
     });
   }
+
+  test('tooltip nạp chậm chỉ hiện khi con trỏ còn rê trên nút', async ({ page }) => {
+    let release!: () => void;
+    let requested = false;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    await page.route('**/chrome-tooltip.*.js', async (route) => {
+      requested = true;
+      await gate;
+      await route.continue();
+    });
+    await page.goto('/app/');
+    await ready(page);
+    const theme = page.getByRole('button', { name: 'Switch theme' });
+    const load = page.waitForResponse((res) => res.url().includes('/chrome-tooltip.'));
+    try {
+      await theme.hover();
+      await expect.poll(() => requested).toBe(true);
+      await page.locator('.ed-ta').hover();
+    } finally { release(); }
+    await (await load).finished();
+    await page.waitForTimeout(500); // cả timer 420ms của hover mồi đã có cơ hội chạy
+    await expect(page.getByRole('tooltip')).toBeHidden();
+    await theme.hover();
+    await expect(page.getByRole('tooltip')).toHaveText(/Switch to/);
+  });
+
+  for (const move of ['hover', 'keyboard focus']) test(`tooltip nạp chậm theo nút mới nhất khi đổi ${move}`, async ({ page }) => {
+    let requested = false;
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    await page.route('**/chrome-tooltip.*.js', async (route) => {
+      requested = true;
+      await gate;
+      await route.continue();
+    });
+    await page.setViewportSize({ width: 768, height: 900 });
+    await page.goto('/app/');
+    await ready(page);
+    const theme = page.getByRole('button', { name: 'Switch theme' });
+    const help = page.getByRole('button', { name: 'Keyboard shortcuts' });
+    try {
+      if (move === 'hover') await theme.hover();
+      else {
+        await theme.focus();
+        await expect(theme).toHaveCSS('outline-style', 'solid');
+      }
+      await expect.poll(() => requested).toBe(true);
+      if (move === 'hover') await help.hover();
+      else {
+        await page.keyboard.press('Shift+Tab');
+        await expect(help).toBeFocused();
+      }
+    } finally { release(); }
+    await expect(page.getByRole('tooltip')).toHaveText('Keyboard shortcuts (?)');
+  });
 
   test('phím d đổi thêm đúng một lần sau khi bấm nút (không cộng dồn)', async ({ page }) => {
     await page.goto('/app/');

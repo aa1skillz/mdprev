@@ -13,7 +13,8 @@
 type Mermaid = typeof import('mermaid')['default'];
 type Config = Parameters<Mermaid['initialize']>[0];
 let lib: Promise<Mermaid> | undefined;
-const cache = new Map<string, string>();
+const cache = new Map<string, HTMLElement>();
+let figuresInPreview = new Map<string, HTMLElement>();
 let uid = 0;
 
 const isDarkNow = () => document.documentElement.dataset['theme'] === 'dark';
@@ -114,13 +115,33 @@ const serial = <T>(f: () => Promise<T>): Promise<T> => { const p = chain.then(f,
 
 /** Thay các khối Mermaid trong `html` bằng SVG, mỗi khối khi cổng của nó mở. Xong hết (hoặc bị bỏ vì cũ) thì resolve. */
 export async function upgradeMermaid(html: string, dark: boolean, opts: { stale: () => boolean; onUpdate: (html: string) => void }): Promise<void> {
-  if (!hasMermaid(html)) return;
+  if (!hasMermaid(html)) { figuresInPreview.clear(); return; }
+  const previous = figuresInPreview;
+  const figures = figuresInPreview = new Map<string, HTMLElement>();
   const tpl = document.createElement('template');
   tpl.innerHTML = html;
+  const publish = () => opts.onUpdate(tpl.innerHTML);
+  const show = (b: HTMLElement, at: string, fig: HTMLElement) => {
+    figures.set(at, fig);
+    const copy = fig.cloneNode(true) as HTMLElement;
+    if (b.dataset['line']) copy.dataset['line'] = b.dataset['line'];
+    b.replaceWith(copy);
+  };
+  // Ghép sơ đồ đã dựng vào HTML ngay trong lượt cập nhật đầu để morph giữ nguyên SVG.
   const blocks = [...tpl.content.querySelectorAll<HTMLElement>('.cb[data-mermaid]')];
-  if (blocks.length === 0) return;
+  const pending = blocks.flatMap((b) => {
+    const source = b.querySelector('pre')?.textContent?.trim();
+    if (!source) return [];
+    const key = (dark ? 'd:' : 'l:') + source;
+    const at = key + '\n' + b.dataset['line'];
+    const fig = previous.get(at) ?? cache.get(key);
+    if (fig) { show(b, at, fig); return []; }
+    return [{ b, source, key, at }];
+  });
+  if (figures.size) publish();
+  if (pending.length === 0) return;
   // thư viện Mermaid (nặng, ~2 s script ở điện thoại) chỉ nạp khi có một sơ đồ gần màn hình: bài mẫu mở ở Read trên điện thoại không còn trả giá cho sơ đồ nằm dưới nếp gấp
-  await Promise.race(blocks.map((b) => gate(b.getAttribute('data-line'))));
+  await Promise.race(pending.map(({ b }) => gate(b.getAttribute('data-line'))));
   if (opts.stale()) return;
   // và (chỉ trên điện thoại, nơi bài mẫu mở ở Read) không trong 5 giây đầu của trang: ~2 s script của Mermaid chen vào lúc trang còn đang dựng làm chậm tương tác đầu (TBT), trong khi sơ đồ nằm dưới nếp gấp
   if (!all && matchMedia('(max-width: 640px)').matches && performance.now() < 5000) await new Promise<void>((r) => setTimeout(r, 5000 - performance.now()));
@@ -128,35 +149,32 @@ export async function upgradeMermaid(html: string, dark: boolean, opts: { stale:
   let mm: Mermaid;
   try { mm = await preloadMermaid(); } catch {
     if (opts.stale()) return;
-    blocks.forEach((b) => b.setAttribute('data-mm-failed', '')); // không nạp được thư viện: bỏ chỗ giữ chỗ, hiện lại mã nguồn
-    const o1 = document.createElement('div'); o1.append(tpl.content.cloneNode(true)); opts.onUpdate(o1.innerHTML);
+    pending.forEach(({ b }) => b.setAttribute('data-mm-failed', '')); // không nạp được thư viện: bỏ chỗ giữ chỗ, hiện lại mã nguồn
+    publish();
     return;
   }
   if (opts.stale()) return;
-  await Promise.all(blocks.map(async (b) => {
-    const source = b.querySelector('pre')?.textContent?.trim() ?? '';
-    if (!source) return;
-    const line = b.getAttribute('data-line');
-    const key = (dark ? 'd:' : 'l:') + source;
-    let svg = cache.get(key);
+  await Promise.all(pending.map(async ({ b, source, key, at }) => {
+    let fig = cache.get(key);
     let failed = errCache.get(key);
-    if (svg === undefined && failed === undefined) {
-      await gate(line);
+    if (!fig && failed === undefined) {
+      await gate(b.getAttribute('data-line'));
       if (opts.stale()) return;
-      svg = await serial(async () => {
+      fig = await serial(async () => {
         await idle();
         if (opts.stale()) return undefined;
         mm.initialize(base(dark));
-        try { return (await mm.render(`mm-${++uid}`, prepSource(source), sandbox())).svg; } catch (err) { document.getElementById(`dmm-${uid}`)?.remove(); errCache.set(key, shortWhy(err)); return undefined; }
+        let svg: string;
+        try { svg = (await mm.render(`mm-${++uid}`, prepSource(source), sandbox())).svg; } catch (err) { document.getElementById(`dmm-${uid}`)?.remove(); errCache.set(key, shortWhy(err)); return undefined; }
+        const rendered = diagramFigure(source, svg);
+        if (cache.size > 60) cache.delete(cache.keys().next().value!);
+        cache.set(key, rendered);
+        return rendered;
       });
-      if (svg === undefined) { if (opts.stale()) return; failed = errCache.get(key); }
-      else {
-        if (cache.size > 60) cache.delete(cache.keys().next().value as string);
-        cache.set(key, svg);
-      }
+      if (!fig) failed = errCache.get(key);
     }
     if (opts.stale()) return;
-    if (svg === undefined) {
+    if (!fig) {
       // sơ đồ lỗi: giữ mã nguồn, thêm một dòng báo lỗi ngay trên khối (thay vì im lặng hiện chữ trơ)
       if (failed === undefined) return;
       const note = document.createElement('p');
@@ -165,30 +183,26 @@ export async function upgradeMermaid(html: string, dark: boolean, opts: { stale:
       note.textContent = 'Diagram error: ' + failed;
       b.before(note);
       b.setAttribute('data-mm-failed', '');
-      const o2 = document.createElement('div');
-      o2.append(tpl.content.cloneNode(true));
-      opts.onUpdate(o2.innerHTML);
-      return;
-    }
-    const fig = document.createElement('figure');
-    fig.className = 'mermaid';
-    if (line) fig.setAttribute('data-line', line);
-    fig.innerHTML = svg;
-    fixNodeContrast(fig);
-    // tên truy cập cho trình đọc màn hình: loại sơ đồ + các nhãn chữ trong hình; tabindex để cuộn ngang bằng bàn phím khi sơ đồ rộng hơn cột
-    const kind = (source.split(/\s/, 1)[0] ?? '').replace(/-v\d+$/, '').replace(/^graph$/, 'flowchart');
-    const labels = [...new Set([...fig.querySelectorAll('text, .nodeLabel, .edgeLabel')].map((t) => t.textContent?.trim() ?? '').filter(Boolean))];
-    fig.setAttribute('role', 'img');
-    fig.setAttribute('aria-label', `${kind} diagram${labels.length ? ': ' + labels.slice(0, 6).join(', ') + (labels.length > 6 ? `, and ${labels.length - 6} more` : '') : ''}`);
-    fig.tabIndex = 0;
-    const sv = fig.querySelector('svg'), vbw = Number(sv?.getAttribute('viewBox')?.split(/[\s,]+/)[2]);
-    if (sv && vbw > 480) { sv.style.setProperty('--mw-pv', Math.round(Math.min(vbw, Math.max(480, vbw * 0.75))) + 'px'); sv.style.minWidth = kind === 'gantt' ? 'min(var(--mw, 480px), 100%)' : 'var(--mw, 480px)'; } // 480px mặc định (xuất/slide/in); bản xem trong app nâng lên 75% qua studio.css // sơ đồ vốn rộng thì cuộn ngang trong khung thay vì co chữ tới mức không đọc được (tối thiểu 75% cỡ tự nhiên, hoặc 480px); sơ đồ nhỏ giữ nguyên
-    if (vbw > 700) { fig.setAttribute('data-wide', ''); fig.style.setProperty('--w', Math.min(vbw, 960) + 'px'); } // sơ đồ rộng thoát khỏi cột chữ hẹp (CSS, chỉ ở bản xem) để giữ cỡ chữ gần tự nhiên
-    b.replaceWith(fig);
-    const out = document.createElement('div');
-    out.append(tpl.content.cloneNode(true));
-    opts.onUpdate(out.innerHTML);
+    } else show(b, at, fig);
+    publish();
   }));
+}
+
+function diagramFigure(source: string, svg: string): HTMLElement {
+  const fig = document.createElement('figure');
+  fig.className = 'mermaid';
+  fig.innerHTML = svg;
+  fixNodeContrast(fig);
+  // tên truy cập cho trình đọc màn hình: loại sơ đồ + các nhãn chữ trong hình; tabindex để cuộn ngang bằng bàn phím khi sơ đồ rộng hơn cột
+  const kind = (source.split(/\s/, 1)[0] ?? '').replace(/-v\d+$/, '').replace(/^graph$/, 'flowchart');
+  const labels = [...new Set([...fig.querySelectorAll('text, .nodeLabel, .edgeLabel')].map((t) => t.textContent?.trim() ?? '').filter(Boolean))];
+  fig.setAttribute('role', 'img');
+  fig.setAttribute('aria-label', `${kind} diagram${labels.length ? ': ' + labels.slice(0, 6).join(', ') + (labels.length > 6 ? `, and ${labels.length - 6} more` : '') : ''}`);
+  fig.tabIndex = 0;
+  const sv = fig.querySelector('svg'), vbw = Number(sv?.getAttribute('viewBox')?.split(/[\s,]+/)[2]);
+  if (sv && vbw > 480) { sv.style.setProperty('--mw-pv', Math.round(Math.min(vbw, Math.max(480, vbw * 0.75))) + 'px'); sv.style.minWidth = kind === 'gantt' ? 'min(var(--mw, 480px), 100%)' : 'var(--mw, 480px)'; } // 480px mặc định (xuất/slide/in); bản xem trong app nâng lên 75% qua studio.css // sơ đồ vốn rộng thì cuộn ngang trong khung thay vì co chữ tới mức không đọc được (tối thiểu 75% cỡ tự nhiên, hoặc 480px); sơ đồ nhỏ giữ nguyên
+  if (vbw > 700) { fig.setAttribute('data-wide', ''); fig.style.setProperty('--w', Math.min(vbw, 960) + 'px'); } // sơ đồ rộng thoát khỏi cột chữ hẹp (CSS, chỉ ở bản xem) để giữ cỡ chữ gần tự nhiên
+  return fig;
 }
 
 /**

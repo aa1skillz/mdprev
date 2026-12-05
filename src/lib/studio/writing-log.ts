@@ -25,7 +25,7 @@ export function streak(log: WritingLog, today: Date): number {
 export function readLog(): WritingLog {
   try { const v = JSON.parse(localStorage.getItem(KEY) ?? '{}') as unknown; return v && typeof v === 'object' ? (v as WritingLog) : {}; } catch { return {}; }
 }
-/** Cộng n từ vào hôm nay. Người gọi bỏ các bước tăng lớn (dán, nạp tài liệu). */
+/** Cộng n từ vào hôm nay. */
 export function bumpToday(n: number): void {
   try { localStorage.setItem(KEY, JSON.stringify(addWords(readLog(), dayKey(new Date()), n))); } catch { /* bị chặn: bỏ qua */ }
 }

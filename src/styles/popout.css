@@ -8,6 +8,7 @@
   .pop-wait { font-size: var(--t-md); line-height: 1.7; color: var(--sub); }
   .pv-dim { color: var(--dim); }
   .pv-page { max-width: 760px; padding: 32px 24px 64px; margin: 0 auto; }
+  .pv-page .md-doc { margin-inline: auto; } /* cột đọc tính bằng ch (md-doc.css), hẹp hơn 760px: đặt giữa như ở bản xem của app */
   .pv-props { width: 100%; margin: 0 0 28px; border-collapse: collapse; font-size: var(--t-sm); }
   .pv-props th, .pv-props td { padding: 5px 16px 5px 0; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); }
   .pv-props th { width: 1%; white-space: nowrap; font-weight: 500; color: var(--sub); }

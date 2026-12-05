@@ -16,6 +16,7 @@ export const FONTS: Record<string, { label: string; css: string }> = {
   sans: { label: 'Sans (Be Vietnam Pro)', css: "'Be Vietnam Pro', system-ui, sans-serif" },
   serif: { label: 'Serif (Newsreader)', css: "'Newsreader', 'Iowan Old Style', Charter, Georgia, serif" },
   mono: { label: 'Mono (JetBrains Mono)', css: "'JetBrains Mono', monospace" },
+  openmono: { label: 'Mono (OpenMono)', css: "'OpenMono', 'JetBrains Mono', monospace" },
   system: { label: 'System', css: "system-ui, -apple-system, 'Segoe UI', sans-serif" },
 };
 

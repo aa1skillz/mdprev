@@ -1,5 +1,6 @@
 /** Theme tài liệu, style đã lưu, CSS tuỳ ý (chỉ cục bộ) và template của người dùng. Nạp lười cùng theme.ts. */
-import { useState } from 'preact/hooks';
+import { useLayoutEffect, useRef, useState } from 'preact/hooks';
+import parseCss from 'postcss/lib/parse';
 import { FONTS, GALLERY, listSaved, listTemplates, sanitizeTheme, setUserCss, userCss, writeSaved, writeTemplates, type ColorKey, type DocTheme, type SavedTheme, type UserTemplate } from '../../lib/studio/theme';
 
 export interface ThemeDialogProps {
@@ -30,19 +31,34 @@ function hexOf(c: string): string {
 const live = (k: string) => getComputedStyle(document.querySelector('.pv-out') ?? document.documentElement).getPropertyValue('--' + k).trim();
 
 export default function ThemeDialog(p: ThemeDialogProps) {
+  const done = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => { done.current?.focus({ preventScroll: true }); }, []);
   const [t, setT] = useState<DocTheme>(p.current);
   const [saved, setSaved] = useState<SavedTheme[]>(listSaved);
   const [tpls, setTpls] = useState<UserTemplate[]>(listTemplates);
   const [name, setName] = useState('');
   const [tname, setTname] = useState('');
   const [css, setCss] = useState(userCss);
+  const [cssError, setCssError] = useState('');
+  const applyCss = () => {
+    try {
+      parseCss(css).walkDecls((decl) => {
+        if (!decl.value && !decl.prop.startsWith('--')) throw decl.error('Expected a property value');
+      });
+    } catch (error) {
+      setCssError(error instanceof Error ? error.message : 'Invalid stylesheet');
+      return;
+    }
+    setUserCss(css);
+    p.onClose(css.trim() ? 'CUSTOM CSS APPLIED · STAYS IN THIS BROWSER' : 'CUSTOM CSS REMOVED');
+  };
   const apply = (n: DocTheme) => { const s = sanitizeTheme(n); setT(s); p.onTheme(s); };
   const set = (k: keyof DocTheme, v: string) => { const n = { ...t }; if (v) n[k] = v; else delete n[k]; apply(n); };
   const key = (ev: KeyboardEvent) => { if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); p.onClose(); } };
 
   return (
     <div class="pv-thdlg" role="dialog" aria-label="Document theme" data-focus-hide onKeyDown={key}>
-      <div class="pv-thh"><h2>Document theme</h2><button type="button" class="pv-thx" onClick={() => p.onClose()}>Done</button></div>
+      <div class="pv-thh"><h2>Document theme</h2><button type="button" class="pv-thx" ref={done} onClick={() => p.onClose()}>Done</button></div>
       <div class="pv-thsec" role="group" aria-label="Themes">
         {GALLERY.map((g) => {
           const th = g.theme;
@@ -76,8 +92,9 @@ export default function ThemeDialog(p: ThemeDialogProps) {
       <p class="pv-thnote">Theme colors, font and size travel with share links (checked on the other side). Custom CSS below never does.</p>
       <details class="pv-thmore">
         <summary>Custom CSS (this browser only)</summary>
-        <textarea aria-label="Custom CSS" spellcheck={false} rows={5} value={css} placeholder=".md-doc h1 { letter-spacing: -0.02em; }" onInput={(ev) => setCss((ev.target as HTMLTextAreaElement).value)} />
-        <div class="pv-throw"><button type="button" onClick={() => { setUserCss(css); p.onClose(css.trim() ? 'CUSTOM CSS APPLIED · STAYS IN THIS BROWSER' : 'CUSTOM CSS REMOVED'); }}>Apply CSS</button></div>
+        <textarea aria-label="Custom CSS" spellcheck={false} rows={5} value={css} placeholder=".md-doc h1 { letter-spacing: -0.02em; }" aria-invalid={!!cssError} aria-describedby={cssError ? 'pv-css-error' : undefined} onInput={(ev) => { setCss((ev.target as HTMLTextAreaElement).value); setCssError(''); }} />
+        {cssError && <p class="pv-urlerr" id="pv-css-error" role="alert">CSS error: {cssError}</p>}
+        <div class="pv-throw"><button type="button" onClick={applyCss}>Apply CSS</button></div>
       </details>
       <details class="pv-thmore">
         <summary>My templates</summary>

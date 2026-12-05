@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import { fileMenu, inspectorToggle, seedNotes, viewTab } from './helpers';
+import { fileMenu, inspectorToggle, openPresent, seedNotes, viewTab } from './helpers';
 
 test.beforeEach(async ({ context }) => { await seedNotes(context); });
 
@@ -55,7 +55,7 @@ test.describe('studio: templates', () => {
 test.describe('studio: paste HTML', () => {
   const H = '<h2>Title</h2><p>Some <strong>bold</strong> and <a href="https://x.io">link</a>.</p><ul><li>one</li><li>two</li></ul>';
 
-  test('HTML có cấu trúc thành Markdown, một bước undo', async ({ page }) => {
+  test('HTML có cấu trúc thành Markdown, một bước undo', { tag: '@serial' }, async ({ page }) => {
     await open(page, 'start\n');
     await ta(page).evaluate((t: HTMLTextAreaElement) => { t.focus(); t.setSelectionRange(t.value.length, t.value.length); });
     expect(await paste(page, { 'text/html': H, 'text/plain': 'Title Some bold and link. one two' })).toBe(true);
@@ -145,7 +145,7 @@ test.describe('studio: slides', () => {
   test('phím của trang không lọt ra sau slide: h, d, f, m không đổi URL, giao diện, zen', async ({ page }) => {
     await open(page, DOC);
     const theme0 = await page.evaluate(() => document.documentElement.getAttribute('data-theme'));
-    await page.getByRole('button', { name: 'present' }).click();
+    await openPresent(page);
     for (const k of ['h', 'a', 'd', 'm', 'r', 'u', '?', '/']) await page.keyboard.press(k);
     await page.keyboard.press('g'); await page.keyboard.press('j');
     await page.waitForTimeout(600);
@@ -218,7 +218,7 @@ test.describe('studio: changes and history', () => {
     await expect(page.getByRole('button', { name: 'changes', exact: true })).toBeDisabled();
   });
 
-  test('Changes liệt kê từng cụm; REVERT một cụm rồi tính lại; Ctrl+Z hoàn tác', async ({ page }) => {
+  test('Changes liệt kê từng cụm; REVERT một cụm rồi tính lại; Ctrl+Z hoàn tác', { tag: '@serial' }, async ({ page }) => {
     await open(page);
     await openAs(page, BASE);
     await ta(page).fill('l1\nX2\nl3\nl4\nl5\nl6\nY7\nl8\nextra\n');
@@ -249,7 +249,7 @@ test.describe('studio: changes and history', () => {
     await expect(panel(page).locator('.hs-list')).toContainText('before restore');
   });
 
-  test('History: bản chụp khi mở file, so với văn bản hiện tại, RESTORE là một bước undo, xoá được', async ({ page }) => {
+  test('History: bản chụp khi mở file, so với văn bản hiện tại, RESTORE là một bước undo, xoá được', { tag: '@serial' }, async ({ page }) => {
     await open(page);
     await openAs(page, BASE);
     await ta(page).fill('l1\nl2 edited\nl3\n');
@@ -315,7 +315,7 @@ test.describe('studio: changes and history', () => {
     }
   });
 
-  test('3000 dòng: ngăn đóng không tốn thêm gì; ngăn mở vẫn không có tác vụ dài khi gõ', async ({ page }) => {
+  test('3000 dòng: ngăn đóng không tốn thêm gì; ngăn mở vẫn không có tác vụ dài khi gõ', { tag: '@serial' }, async ({ page }) => {
     await open(page);
     const big = Array.from({ length: 3000 }, (_, i) => `line ${i} lorem ipsum dolor sit amet`).join('\n') + '\n';
     await openAs(page, big);

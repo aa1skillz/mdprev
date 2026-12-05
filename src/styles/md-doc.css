@@ -1,14 +1,17 @@
 /* Tài liệu Markdown sạch: dùng cho bản xem, file .html xuất ra và bản in. Chỉ dùng biến màu của blog. */
-.md-doc { max-width: 760px; font-family: 'Be Vietnam Pro', system-ui, sans-serif; font-size: 16px; line-height: 1.75; color: var(--body); overflow-wrap: break-word; }
+/* Cỡ chữ và nhịp dòng nhân theo --rs / --rl (mặc định 1): "Preview size" của app đặt hai biến này trên .md-doc trong bản xem; file xuất và bản in dùng 1.
+   Cột đọc tính bằng ch (độ rộng chữ số "0" ở chính cỡ chữ của phần tử) nên đổi cỡ chữ thì độ dài dòng không đổi. Đo thật bằng Range (Newsreader 18px, theme Newsprint mặc định): 62ch ≈ 73 ký tự/dòng, 64ch ≈ 74,5, 68ch ≈ 80, 72ch ≈ 88 (chữ số "0" rộng 0,5em nhưng trung bình chữ chỉ ~0,425em, nên 1ch chứa ~1,18 ký tự). */
+.md-doc { max-width: 64ch; font-family: 'Be Vietnam Pro', system-ui, sans-serif; font-size: calc(16px * var(--rs, 1)); line-height: calc(1.75 * var(--rl, 1)); color: var(--body); overflow-wrap: break-word; }
 .md-doc > :first-child { margin-top: 0; }
 .md-doc > :last-child { margin-bottom: 0; }
 .md-doc h1, .md-doc [data-h1], .md-doc h2, .md-doc h3, .md-doc h4, .md-doc h5, .md-doc h6 { color: var(--ink); font-weight: 500; line-height: 1.3; letter-spacing: -0.01em; margin: 1.9em 0 0.6em; scroll-margin-top: 16px; text-wrap: balance; }
-.md-doc h1, .md-doc [data-h1] { font-size: 32px; letter-spacing: -0.02em; margin-top: 0; padding-bottom: 0.4em; border-bottom: 1px solid var(--ink); }
-.md-doc h2 { font-size: 22px; padding-bottom: 0.3em; border-bottom: 1px solid var(--line); }
-.md-doc h3 { font-size: 18px; }
-.md-doc h4 { font-size: 16px; }
-.md-doc h5, .md-doc h6 { font-size: 14px; font-family: 'JetBrains Mono', monospace; letter-spacing: 0.06em; text-transform: uppercase; color: var(--sub); }
+.md-doc h1, .md-doc [data-h1] { font-size: calc(32px * var(--rs, 1)); letter-spacing: -0.02em; margin-top: 0; padding-bottom: 0.4em; border-bottom: 1px solid var(--ink); }
+.md-doc h2 { font-size: calc(22px * var(--rs, 1)); padding-bottom: 0.3em; border-bottom: 1px solid var(--line); }
+.md-doc h3 { font-size: calc(18px * var(--rs, 1)); }
+.md-doc h4 { font-size: calc(16px * var(--rs, 1)); }
+.md-doc h5, .md-doc h6 { font-size: calc(14px * var(--rs, 1)); font-family: 'JetBrains Mono', monospace; letter-spacing: 0.06em; text-transform: uppercase; color: var(--sub); }
 .md-doc p { margin: 0 0 1.1em; text-wrap: pretty; }
+.md-doc :is(p, li, blockquote) { hanging-punctuation: first allow-end last; } /* dấu ngoặc/nháy mở đầu đoạn thò ra lề để chữ đầu dòng thẳng cột (Safari; nơi khác bỏ qua) */
 .md-doc a { color: var(--accent); text-underline-offset: 3px; }
 .md-doc a:hover { color: var(--link-h); }
 .md-doc strong { font-weight: 600; color: var(--ink); } /* 600 là cỡ đậm có nạp (Newsreader 400 và 600); 500 rơi về 400 nên **đậm** trông như chữ thường */
@@ -25,7 +28,7 @@
 .md-doc hr { border: 0; border-top: 1px solid var(--line2); margin: 1.6em 0; }
 .md-doc img { max-width: 100%; height: auto; }
 .md-doc code { font-family: 'JetBrains Mono', monospace; font-size: 0.88em; background: var(--hover); padding: 1px 5px; }
-.md-doc table { width: 100%; border-collapse: collapse; margin: 0 0 1.4em; font-size: 15px; }
+.md-doc table { width: 100%; border-collapse: collapse; margin: 0 0 1.4em; font-size: calc(15px * var(--rs, 1)); font-variant-numeric: lining-nums tabular-nums; }
 .md-doc th, .md-doc td { padding: 8px 14px 8px 0; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); }
 .md-doc th { font-family: inherit; font-size: 0.82em; font-weight: 600; letter-spacing: 0.01em; text-transform: none; color: var(--ink); border-bottom-color: var(--ink); } /* tiêu đề cột cùng họ chữ với tài liệu (trước là mono in hoa giãn chữ, lệch với thân bài) */
 .md-doc th[align='center'], .md-doc td[align='center'] { text-align: center; }
@@ -40,9 +43,9 @@
 .md-doc .cb-copy[data-done] .cb-ic-ok { display: block; }
 .md-doc .cb-copy:focus-visible { outline: 1.5px solid var(--accent); outline-offset: 1px; }
 .md-doc .cb-copy:hover { background: var(--code-hover); }
-.md-doc pre { margin: 0; padding: 14px 16px; overflow-x: auto; font-family: 'JetBrains Mono', monospace; font-size: 14px; line-height: 1.65; background: transparent; }
+.md-doc pre { margin: 0; padding: 14px 16px; overflow-x: auto; font-family: 'JetBrains Mono', monospace; font-size: calc(14px * var(--rs, 1)); line-height: 1.65; background: transparent; font-variant-numeric: normal; }
 .md-doc pre code { background: transparent; padding: 0; font-size: inherit; }
-.md-doc .footnotes { margin-top: 2.4em; padding-top: 1em; border-top: 1px solid var(--line); font-size: 14px; color: var(--sub); }
+.md-doc .footnotes { margin-top: 2.4em; padding-top: 1em; border-top: 1px solid var(--line); font-size: calc(14px * var(--rs, 1)); color: var(--sub); font-variant-numeric: lining-nums; }
 .md-doc .footnotes h2 { font-size: 12px; font-family: 'JetBrains Mono', monospace; letter-spacing: 0.06em; text-transform: uppercase; color: var(--sub); border: 0; margin: 0 0 8px; padding: 0; }
 .md-doc [data-line] { scroll-margin-top: 16px; }
 .md-doc .callout { margin: 0 0 1.1em; padding: 10px 16px; border-left: 2px solid var(--ink); background: var(--hover); }
@@ -56,24 +59,26 @@
 .md-doc .katex { font-size: 1.08em; }
 
 /* Kiểu tài liệu (nút style: trong studio). Chỉ đổi chữ và nhịp, màu vẫn từ token của blog. */
-.md-doc[data-doc='paper'] { max-width: 680px; font-family: 'Newsreader', 'Iowan Old Style', Charter, Georgia, 'Times New Roman', serif; font-size: 19px; line-height: 1.8; hyphens: auto; }
+.md-doc[data-doc='paper'] { max-width: 62ch; font-family: 'Newsreader', 'Iowan Old Style', Charter, Georgia, 'Times New Roman', serif; font-size: calc(19px * var(--rs, 1)); line-height: calc(1.8 * var(--rl, 1)); hyphens: auto; font-variant-numeric: oldstyle-nums; } /* oldstyle-nums: chữ số kiểu cổ ở thân bài; Newsreader (tập con của fontsource) không có tính năng onum nên hiện chỉ có tác dụng với phông dự phòng (Georgia, Iowan, Charter) */
+.md-doc[data-doc='paper'] :is(h1, h2, h3, h4, h5, h6, [data-h1], .footnotes, .cb, kbd) { font-variant-numeric: lining-nums; }
+.md-doc[data-doc='paper'] table { font-variant-numeric: lining-nums tabular-nums; }
 .md-doc[data-doc='paper'] h1, .md-doc[data-doc='paper'] [data-h1], .md-doc[data-doc='paper'] h2,.md-doc[data-doc='paper'] h3, .md-doc[data-doc='paper'] h4 { font-family: inherit; font-weight: 600; letter-spacing: 0; }
-.md-doc[data-doc='paper'] h1, .md-doc[data-doc='paper'] [data-h1] { font-size: 34px; text-align: center; border-bottom: 0; padding-bottom: 0; margin-bottom: 1.2em; }
-.md-doc[data-doc='paper'] h2 { font-size: 24px; border-bottom: 0; padding-bottom: 0; }
+.md-doc[data-doc='paper'] h1, .md-doc[data-doc='paper'] [data-h1] { font-size: calc(34px * var(--rs, 1)); text-align: center; border-bottom: 0; padding-bottom: 0; margin-bottom: 1.2em; }
+.md-doc[data-doc='paper'] h2 { font-size: calc(24px * var(--rs, 1)); border-bottom: 0; padding-bottom: 0; }
 .md-doc[data-doc='paper'] p { text-align: left; } /* canh đều hai bên tạo khoảng trắng loang ở cột hẹp của khung chia đôi; chỉ canh đều khi in */
 @media print { .md-doc[data-doc='paper'] p { text-align: justify; } }
 .md-doc[data-doc='paper'] blockquote { border-left-width: 1px; font-style: italic; }
 .md-doc[data-doc='paper'] hr { width: 30%; margin: 1.8em auto; }
-.md-doc[data-doc='paper'] table { font-size: 16px; }
-.md-doc[data-doc='compact'] { max-width: 880px; font-size: 14px; line-height: 1.55; }
-.md-doc[data-doc='compact'] h1, .md-doc[data-doc='compact'] [data-h1] { font-size: 24px; }
-.md-doc[data-doc='compact'] h2 { font-size: 18px; margin-top: 1.5em; }
-.md-doc[data-doc='compact'] h3 { font-size: 15px; margin-top: 1.4em; }
+.md-doc[data-doc='paper'] table { font-size: calc(16px * var(--rs, 1)); }
+.md-doc[data-doc='compact'] { max-width: 96ch; font-size: calc(14px * var(--rs, 1)); line-height: calc(1.55 * var(--rl, 1)); }
+.md-doc[data-doc='compact'] h1, .md-doc[data-doc='compact'] [data-h1] { font-size: calc(24px * var(--rs, 1)); }
+.md-doc[data-doc='compact'] h2 { font-size: calc(18px * var(--rs, 1)); margin-top: 1.5em; }
+.md-doc[data-doc='compact'] h3 { font-size: calc(15px * var(--rs, 1)); margin-top: 1.4em; }
 .md-doc[data-doc='compact'] p, .md-doc[data-doc='compact'] ul, .md-doc[data-doc='compact'] ol, .md-doc[data-doc='compact'] blockquote { margin-bottom: 0.75em; }
 .md-doc[data-doc='compact'] li { margin: 0.1em 0; }
-.md-doc[data-doc='compact'] table { font-size: 13px; }
+.md-doc[data-doc='compact'] table { font-size: calc(13px * var(--rs, 1)); }
 .md-doc[data-doc='compact'] th, .md-doc[data-doc='compact'] td { padding: 4px 8px; border: 1px solid var(--line); }
-.md-doc[data-doc='compact'] pre { font-size: 13px; padding: 10px 12px; }
+.md-doc[data-doc='compact'] pre { font-size: calc(13px * var(--rs, 1)); padding: 10px 12px; }
 .md-doc .img-broken { display: inline-block; max-width: 100%; padding: 6px 10px; border: 1px dashed var(--line2); color: var(--sub); font: 400 12px/1.4 'Be Vietnam Pro', system-ui, sans-serif; overflow-wrap: anywhere; }
 .md-doc img[data-missing] { min-width: 120px; min-height: 40px; outline: 1px dashed var(--line2); }
 

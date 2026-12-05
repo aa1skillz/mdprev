@@ -1,8 +1,8 @@
 import type { FrontMatter } from './pipeline';
 import type { VaultCtx } from '../vault/preview';
 
-export interface Rendered { html: string; fm: FrontMatter | null }
-interface Reply { id: number; ok: boolean; html?: string; fm?: FrontMatter | null }
+export interface Rendered { html: string; fm: FrontMatter | null; heads: import('./outline').Head[] }
+interface Reply { id: number; ok: boolean; html?: string; fm?: FrontMatter | null; heads?: Rendered['heads'] }
 interface Job { src: string; vault: VaultCtx | undefined; resolve: (r: Rendered) => void; reject: (e: unknown) => void }
 
 /** Một lần dựng quá lâu (worker treo hoặc chết) thì bỏ worker đó, để bản xem không đứng im mãi. */
@@ -39,7 +39,7 @@ function get(): Worker | null {
       everOk = true;
       const { job } = current;
       current = null;
-      if (e.data.ok) job.resolve({ html: e.data.html ?? '', fm: e.data.fm ?? null }); else job.reject(new Error('render failed'));
+      if (e.data.ok) job.resolve({ html: e.data.html ?? '', fm: e.data.fm ?? null, heads: e.data.heads ?? [] }); else job.reject(new Error('render failed'));
       pump();
     };
     w.onerror = (e) => {

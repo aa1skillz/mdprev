@@ -13,6 +13,7 @@ interface Props {
   ws: Workspace;
   /** file đang mở trong editor */
   path: string | null;
+  readOnly: boolean;
   status: Map<string, WsStatus>;
   /** token ước lượng và số phát hiện của từng file (báo cáo skill), nếu đã có */
   info?: Map<string, { tokens: number; flags: number }>;
@@ -42,11 +43,19 @@ export function shortOrigin(label: string): string {
 }
 const ancestors = (path: string): string[] => { const p = path.split('/'); return p.slice(0, -1).map((_, i) => p.slice(0, i + 1).join('/')); };
 
+export function WorkspaceIssue({ message, recovery, damaged, onDownload, onDiscard }: { message: string; recovery: boolean; damaged: boolean; onDownload: () => void; onDiscard: () => void }) {
+  return <div class="pv-ro pv-ws-issue" role="status" data-focus-hide>
+    <span>{message} {recovery ? 'Download the recovery draft or discard it to continue editing.' : 'Reload discards unsaved edits in this tab.'}</span>
+    <button type="button" onClick={onDownload}>{damaged ? 'Download recovery draft' : 'Download local copy'}</button>
+    <button type="button" onClick={onDiscard}>{recovery ? 'Discard' : 'Reload'}</button>
+  </div>;
+}
+
 /**
  * Panel bên của editor khi đang sửa một bản sao (workspace): cây file, trạng thái so với bản gốc, thêm/đổi tên/xoá, diff, tải zip.
  * Chỉ trình bày: dữ liệu và lưu trữ do MarkdownStudio giữ.
  */
-export default function WorkspacePanel({ ws, path, status, info, onOpen, onAdd, onRename, onRemove, onRestore, onZip, onDiff, onClose, onCloseWs, onSite }: Props) {
+export default function WorkspacePanel({ ws, path, readOnly, status, info, onOpen, onAdd, onRename, onRemove, onRestore, onZip, onDiff, onClose, onCloseWs, onSite }: Props) {
   const vault = ws.origin.kind === 'vault';
   const imgSkipped = ws.skipped.filter((s) => s.reason); // ảnh vault bị bỏ (quá lớn, không phải ảnh thật, SVG không an toàn…)
   const otherSkipped = ws.skipped.filter((s) => !s.reason);
@@ -71,6 +80,7 @@ export default function WorkspacePanel({ ws, path, status, info, onOpen, onAdd, 
   useEffect(() => on('ws-new', () => beginRef.current('add')), []); // "New" ở header khi đang sửa bản sao: mở form tạo file
   const toggle = (p: string) => setOpen((o) => { const n = new Set(o); if (n.has(p)) n.delete(p); else n.add(p); return n; });
   const begin = (m: 'add' | 'rename' | 'delete') => {
+    if (readOnly) return;
     setErr(''); setMode(m);
     setVal(m === 'add' ? (path && path.includes('/') ? path.slice(0, path.lastIndexOf('/') + 1) : '') : m === 'rename' ? path ?? '' : '');
   };
@@ -95,27 +105,27 @@ export default function WorkspacePanel({ ws, path, status, info, onOpen, onAdd, 
       </header>
       <p class="wp-sub" title={ws.origin.label}>{vault ? `Vault · ${ws.files.length} ${ws.files.length === 1 ? 'note' : 'notes'}` : `Copy of ${shortOrigin(ws.origin.label)}`} · {changed === 0 ? 'no changes' : `${changed} changed`}</p>
       <div class="wp-acts" role="toolbar" aria-label="File actions">
-        <button type="button" class="wp-ic" aria-label="New file" title="New file" onClick={() => begin('add')}><Icon n="fplus" /></button>
-        <button type="button" class="wp-ic" aria-label="Rename" title="Rename this file" disabled={!path} onClick={() => begin('rename')}><Icon n="pencil" /></button>
+        <button type="button" class="wp-ic" aria-label="New file" title="New file" disabled={readOnly} onClick={() => begin('add')}><Icon n="fplus" /></button>
+        <button type="button" class="wp-ic" aria-label="Rename" title="Rename this file" disabled={readOnly || !path} onClick={() => begin('rename')}><Icon n="pencil" /></button>
         <button type="button" class="wp-ic" aria-label="Diff" title="Changes against the original" disabled={!path || status.get(path ?? '') !== 'modified'} onClick={() => path && showDiff(path)}><Icon n="diff" /></button>
         <span class="wp-acts-gap" aria-hidden="true" />
-        <button type="button" class="wp-ic wp-ic-danger" aria-label="Delete" title="Delete this file" disabled={!path} onClick={() => begin('delete')}><Icon n="trash" /></button>
+        <button type="button" class="wp-ic wp-ic-danger" aria-label="Delete" title="Delete this file" disabled={readOnly || !path} onClick={() => begin('delete')}><Icon n="trash" /></button>
       </div>
-      {mode === 'close' && (
+      {!readOnly && mode === 'close' && (
         <div class="wp-form" role="alert">
           <span>Close this {vault ? 'vault' : 'copy'}? Its files are removed from this browser. Download the zip first to keep your edits.</span>
           <button type="button" class="wp-danger" onClick={onCloseWs}>Close and remove</button>
           <button type="button" onClick={() => setMode('')}>Keep</button>
         </div>
       )}
-      {mode === 'delete' && path && (
+      {!readOnly && mode === 'delete' && path && (
         <div class="wp-form" role="alert">
           <span>Delete <b>{path}</b> from this copy?</span>
           <button type="button" class="wp-danger" onClick={() => { onRemove(path); setMode(''); }}>Delete</button>
           <button type="button" onClick={() => setMode('')}>Cancel</button>
         </div>
       )}
-      {(mode === 'add' || mode === 'rename') && (
+      {!readOnly && (mode === 'add' || mode === 'rename') && (
         <form class="wp-form" onSubmit={submit}>
           <label>
             <span class="wp-lbl">{mode === 'add' ? 'New file path' : 'Rename to'}</span>
@@ -148,7 +158,7 @@ export default function WorkspacePanel({ ws, path, status, info, onOpen, onAdd, 
       {deleted.length > 0 && (
         <section class="wp-sec" aria-label="Deleted files">
           <h3>Deleted</h3>
-          {deleted.map((p) => <div key={p} class="wp-del"><span class="nm" title={p}>{p}</span><button type="button" onClick={() => onRestore(p)}>Restore</button></div>)}
+          {deleted.map((p) => <div key={p} class="wp-del"><span class="nm" title={p}>{p}</span><button type="button" disabled={readOnly} onClick={() => onRestore(p)}>Restore</button></div>)}
         </section>
       )}
       {vault && (ws.images?.length ?? 0) > 0 && (
@@ -165,7 +175,7 @@ export default function WorkspacePanel({ ws, path, status, info, onOpen, onAdd, 
       <footer class="wp-foot">
         {onSite && <button type="button" class="wp-go" onClick={onSite}>Export site…</button>}
         <button type="button" class={onSite ? 'wp-quiet' : 'wp-go'} onClick={onZip}>Download zip</button>
-        <button type="button" class="wp-quiet" onClick={() => setMode('close')}>Close {vault ? 'vault' : 'copy'}</button>
+        <button type="button" class="wp-quiet" disabled={readOnly} onClick={() => setMode('close')}>Close {vault ? 'vault' : 'copy'}</button>
       </footer>
       {patch && (
         <div class="wp-dlg" role="dialog" aria-modal="true" aria-label={`Changes in ${patch.path}`} onKeyDown={(ev) => { if (ev.key === 'Escape') { ev.stopPropagation(); setPatch(null); } }}>

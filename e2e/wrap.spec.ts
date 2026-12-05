@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { openView } from './helpers';
+import { openPhoneKeySheet, openView } from './helpers';
 
 /** Chế độ xuống dòng của khung soạn (ngoài zen): mặc định bật (tài liệu <= ~2000 dòng), tắt/bật ở menu VIEW. */
 const ta = (p: Page) => p.locator('.ed-ta');
@@ -83,6 +83,7 @@ test.describe('xuống dòng, điện thoại', () => {
 
   test('người dùng tắt thì được nhớ, không bị bật lại theo mặc định điện thoại', async ({ page }) => {
     await open(page, DOC);
+    await page.getByRole('button', { name: 'Done editing' }).click();
     await toggleWrap(page);
     await expect(ta(page)).toHaveAttribute('wrap', 'off');
     await page.reload();
@@ -101,7 +102,7 @@ test.describe('xuống dòng, điện thoại', () => {
     expect(Math.abs(m.taH - m.hlH)).toBeLessThanOrEqual(2);
   });
 
-  test('tài liệu 3000 dòng, wrap bật: gõ không có tác vụ dài kéo lê', async ({ page }) => {
+  test('tài liệu 3000 dòng, wrap bật: gõ không có tác vụ dài kéo lê', { tag: '@serial' }, async ({ page }) => {
     test.slow();
     await open(page, Array.from({ length: 3000 }, (_, i) => `line ${i} lorem ipsum dolor sit amet`).join('\n'));
     await ta(page).evaluate((t: HTMLTextAreaElement) => { t.focus(); t.setSelectionRange(t.value.length, t.value.length); });
@@ -125,11 +126,15 @@ test.describe('xuống dòng, điện thoại', () => {
 
   test('hàng phím Markdown: hiện khi ô soạn được chọn, chạm "B" in đậm vùng chọn mà không mất focus', async ({ page }) => {
     await open(page, 'hello world');
+    const sameEditor = await ta(page).elementHandle();
     await ta(page).evaluate((t: HTMLTextAreaElement) => t.blur());
-    await expect(page.locator('.pv-keys')).toHaveCount(0);
+    await expect(page.locator('.pv-keys')).toBeHidden();
+    expect(await ta(page).evaluate((node, previous) => node === previous, sameEditor)).toBe(true);
     await ta(page).evaluate((t: HTMLTextAreaElement) => { t.focus(); t.setSelectionRange(0, 5); });
     await expect(page.locator('.pv-keys')).toBeVisible();
-    await page.locator('.pv-keys button', { hasText: /^B$/ }).click();
+    const keys = page.getByRole('group', { name: 'Markdown keys' });
+    const sheet = await openPhoneKeySheet(page, 'Markdown');
+    await sheet.getByRole('button', { name: 'Bold', exact: true }).click();
     await expect(ta(page)).toHaveValue('**hello** world');
     await expect(ta(page)).toBeFocused();
     const box = await page.locator('.pv-keys').boundingBox();

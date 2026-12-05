@@ -1,22 +1,23 @@
 ---
 import Page from '../layouts/Page.astro';
 import { INSPECTOR_FAQ } from '../lib/site/faq';
-import { breadcrumbs, faqPage, softwareApp } from '../lib/site/jsonld';
+import { breadcrumbs, faqPage, webApp } from '../lib/site/jsonld';
 import { url } from '../lib/url';
 
-const DESC = 'Paste a GitHub link to an agent skill or a whole collection and see its spec check, estimated token cost and scripts worth reading. Nothing is uploaded or run.';
+const TITLE = 'Agent Skill Inspector & SKILL.md Validator';
+const DESC = 'Check SKILL.md frontmatter, references and estimated token cost in your browser. Open a local ZIP without uploading it, or fetch files from GitHub.';
 ---
-<Page title="Inspect agent skills before you install them" description={DESC} path="/skill-inspector/" current="inspector"
-  jsonLd={[softwareApp('/skill-inspector/', Astro.site, DESC), faqPage(INSPECTOR_FAQ), breadcrumbs([{ name: 'mdprev', path: '/' }, { name: 'Skill inspector', path: '/skill-inspector/' }], Astro.site)]}>
-  <section class="pg-hero">
-    <span class="st-lbl">Skill inspector</span>
-    <h1>Inspect agent skills before you install them.</h1>
-    <p class="pg-lead">Paste a GitHub link to one skill or a whole collection. See the spec check, the estimated context cost and the scripts worth reading, in a few seconds.</p>
+<Page title={TITLE} titleFull={`${TITLE} | mdprev`} description={DESC} path="/skill-inspector/" current="inspector"
+  jsonLd={[webApp('/skill-inspector/', Astro.site, DESC), faqPage(INSPECTOR_FAQ), breadcrumbs([{ name: 'mdprev', path: '/' }, { name: 'Skill inspector', path: '/skill-inspector/' }], Astro.site)]}>
+  <section class="pg-hero pg-sheet">
+    <h1>{TITLE}</h1>
+    <p class="pg-lead">Check an agent skill’s frontmatter, references and estimated token cost. Review flagged scripts and edit a copy in your browser.</p>
+    <label class="st-lbl pg-form-label" for="skill-url">GitHub link to a skill or a repository</label>
     <form class="pg-form" action={url('/app/inspect/')} method="get">
-      <input name="u" type="text" required placeholder="github.com/owner/repo" aria-label="GitHub link to a skill or a repository" spellcheck="false" autocomplete="off" autocapitalize="off" />
+      <input id="skill-url" name="u" type="text" inputmode="url" required placeholder="github.com/owner/repo" spellcheck="false" autocomplete="off" autocapitalize="off" />
       <button type="submit">Inspect</button>
     </form>
-    <p class="pg-alt">Or <a href={url('/app/inspect/')}>open a zip, a folder or the built-in example</a>. Nothing is uploaded and no script is ever run. To fix what the report finds, use “Edit a copy”: it opens the files in the editor and shows a diff against the original.</p>
+    <p class="pg-alt">Or <a href={url('/app/inspect/')}>open a local ZIP, folder or built-in example</a>. Local files stay in your browser. The inspector reads scripts as text.</p>
   </section>
 
   <section class="st-sec" aria-labelledby="h-real">
@@ -50,7 +51,7 @@ const DESC = 'Paste a GitHub link to an agent skill or a whole collection and se
   <section class="st-sec" aria-labelledby="h-not">
     <span class="st-lbl">Limits</span>
     <h2 id="h-not">What it does not do.</h2>
-    <p class="st-intro" style="margin-bottom:0">It does not run anything, and it is not a malware scanner. A clean report does not make a script safe, and a flag does not make one harmful: the rules are patterns, so they miss things and flag harmless ones. It does not check that a skill does what its description says. Token counts are estimates, and real counts depend on the model. Read what it points at.</p>
+    <p class="st-intro" style="margin-bottom:0">The static scan matches fixed patterns and can miss issues or flag harmless scripts. Read the flagged code and verify the skill’s behaviour before installing it. Actual token counts depend on the model.</p>
   </section>
 
   <section class="st-sec st-faq" aria-labelledby="h-faq">

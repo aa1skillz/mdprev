@@ -11,7 +11,7 @@ export const HOME_FAQ: Faq[] = [
   },
   {
     q: 'How do I export Markdown to PDF or Word?',
-    a: 'Open the editor, press Export and choose PDF (it opens your browser’s print dialog; pick “Save as PDF”), PDF with contents, or Word (.docx). HTML, EPUB, LaTeX (.tex), TextPack and a slide-deck PDF are there too. The file is made on your device.',
+    a: 'In the editor, choose PDF (print) or PDF with contents from Export, then select “Save as PDF” in the print dialog. Choose Word (.docx) to download a Word document. Export also offers Markdown, HTML, EPUB, LaTeX, TextPack and Slides PDF.',
   },
   {
     q: 'Can I share a document with a password?',
@@ -19,7 +19,7 @@ export const HOME_FAQ: Faq[] = [
   },
   {
     q: 'Does it work offline?',
-    a: 'Writing and preview do, once the page has loaded and you have installed it as an app. Reading a skill from a GitHub link needs the network.',
+    a: 'Install mdprev as an app to write and read offline. Open URL, GitHub imports and images from the web still need a network connection.',
   },
   {
     q: 'What is an agent skill?',

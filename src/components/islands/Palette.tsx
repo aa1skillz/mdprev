@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { emit, on } from '../../lib/bus';
 import { filterCommands, type CmdDef, type Seg } from '../../lib/search';
 import { TRANSFORMS } from '../../lib/studio/transform';
 import { Icon } from './icons';
+import { layerNavigation, layerRequests, nativeLayer } from './studio-layers';
 
 const CMDS: CmdDef[] = [
   { id: 'help', key: 'help phim tat shortcuts', label: 'Keyboard shortcuts', hint: '?', desc: 'Show every shortcut.' },
@@ -10,7 +11,7 @@ const CMDS: CmdDef[] = [
   { id: 'theme', key: 'dark light sang toi theme', label: 'Toggle light / dark', hint: 'd', desc: 'Switch between the light and dark theme.' },
 ];
 /** Lệnh của studio Markdown, chỉ hiện khi đang ở /app/ (gõ > rồi tên lệnh). Chạy bằng sự kiện `studio` trên bus. */
-const ZEN_SET: [string, string, string[]][] = [['chrome', 'Controls', ['auto', 'always', 'hidden']], ['tw', 'Typewriter', ['center', 'third', 'free']], ['focus', 'Focus', ['paragraph', 'sentence']], ['dim', 'Fade', ['off', 'soft', 'strong']], ['face', 'Font', ['sans', 'mono']], ['size', 'Size', ['s', 'm', 'l']], ['col', 'Width', ['narrow', 'normal', 'wide']], ['copy', 'Copy format', ['md', 'rich', 'plain']]];
+const ZEN_SET: [string, string, string[]][] = [['chrome', 'Controls', ['auto', 'always', 'hidden']], ['tw', 'Typewriter', ['center', 'third', 'free']], ['focus', 'Focus', ['paragraph', 'sentence']], ['dim', 'Fade', ['off', 'soft', 'strong']], ['face', 'Font', ['sans', 'mono', 'openmono']], ['size', 'Size', ['s', 'm', 'l']], ['col', 'Width', ['narrow', 'normal', 'wide']], ['copy', 'Copy format', ['md', 'rich', 'plain']]];
 const STUDIO: CmdDef[] = [
   { id: 'studio:zen', key: 'studio zen focus tap trung', label: 'Zen mode', hint: 'esc, f', desc: 'A quiet column on the face you are using: Edit opens writing, Read and Split open the rendered text. Alt+V switches.' },
   { id: 'studio:zen-write', key: 'studio zen write viet focus tap trung', label: 'Zen, write', hint: '', desc: 'Open Zen straight on the writing face: paragraphs fade with distance from the one you are in.' },
@@ -61,8 +62,11 @@ const STUDIO: CmdDef[] = [
   { id: 'studio:images', key: 'studio images pictures assets anh da dan', label: 'Pasted images', hint: '', desc: 'List, insert or delete images stored in this browser.' },
   ...([['row-above', 'insert row above'], ['row-below', 'insert row below'], ['row-del', 'delete row'], ['col-left', 'insert column left'], ['col-right', 'insert column right'], ['col-del', 'delete column'], ['align-left', 'align column left'], ['align-center', 'align column center'], ['align-right', 'align column right'], ['sort-asc', 'sort rows A-Z'], ['sort-desc', 'sort rows Z-A']] as const).map(([op, name]) => ({ id: `studio:table:${op}`, key: `studio table bang ${name}`, label: `Table, ${name}`, hint: '', desc: 'Acts on the table at the cursor.' })),
   { id: 'studio:doc-style', key: 'studio document style paper compact theme kieu tai lieu', label: 'Cycle document style', hint: '', desc: 'default, paper, compact for preview, HTML export and print.' },
+  { id: 'studio:psize-up', key: 'studio preview size text larger bigger font zoom in co chu to', label: 'Larger preview text', hint: '+', desc: 'Read, Split, Zen read.' },
+  { id: 'studio:psize-down', key: 'studio preview size text smaller font zoom out co chu nho', label: 'Smaller preview text', hint: '-', desc: 'Read, Split, Zen read.' },
   { id: 'studio:inspector', key: 'studio inspector panel toggle bang kiem tra', label: 'Toggle inspector', hint: '⌘⇧\\', desc: 'Outline, properties, checks and history, or findings for a skill.' },
   { id: 'studio:sidebar', key: 'studio sidebar files panel toggle cay tep', label: 'Toggle file panel', hint: '⌘\\', desc: 'Files of the skill copy you are editing.' },
+  { id: 'studio:notes', key: 'studio notes highlights annotations ghi chu to mau', label: 'Notes and highlights', hint: 'h, n', desc: 'Highlights in this document. Select text in Read to add one.' },
   { id: 'studio:history', key: 'studio changes history snapshots lich su thay doi', label: 'Changes and history', hint: '', desc: 'Revert single changes, restore earlier snapshots.' },
   { id: 'studio:template-readme', key: 'studio template readme new tao moi mau', label: 'New from template, README', hint: '', desc: 'Replace the document with a README outline.' },
   { id: 'studio:template-adr', key: 'studio template adr decision record new tao moi mau', label: 'New from template, Decision record', hint: '', desc: 'Replace the document with an ADR outline.' },
@@ -85,7 +89,7 @@ const allCmds = (): CmdDef[] => (document.body.dataset['view'] === 'app' ? [...S
 interface Row { id: string; segs: Seg[]; right: string; sub: string; group: string; run: () => void }
 const GROUPS = ['File', 'Edit', 'View', 'Present', 'Help'];
 /** Nhóm của lệnh (chỉ để hiện đầu mục khi chưa gõ gì). */
-const groupOf = (id: string): string => (/^studio:(save|export|copy|share|restore|images|new|open|template|install|vault)/.test(id) ? 'File' : /^studio:present/.test(id) ? 'Present' : /^studio:(zen|spell|width|doc-style|inspector|sidebar|popout|history|theme)|^theme/.test(id) ? 'View' : id === 'help' ? 'Help' : 'Edit');
+const groupOf = (id: string): string => (/^studio:(save|export|copy|share|restore|images|new|open|template|install|vault)/.test(id) ? 'File' : /^studio:present/.test(id) ? 'Present' : /^studio:(zen|spell|width|doc-style|psize|inspector|sidebar|popout|history|theme)|^theme/.test(id) ? 'View' : id === 'help' ? 'Help' : 'Edit');
 
 /** Command palette: lọc lệnh không dấu, nhiều từ. Dấu > ở đầu (thói quen cũ) được bỏ qua. */
 export default function Palette() {
@@ -96,18 +100,22 @@ export default function Palette() {
   const list = useRef<HTMLDivElement>(null);
   const opener = useRef<Element | null>(null);
 
-  const close = () => { setOpen(false); emit('search-state', false); (opener.current as HTMLElement | null)?.focus?.(); };
+  const close = () => { setOpen(false); emit('search-state', false); (opener.current as HTMLElement | null)?.focus?.({ preventScroll: true }); };
   const openIt = (q0 = '') => {
+    if (nativeLayer()) return;
+    layerRequests.invalidate();
     opener.current = document.activeElement;
     setQ(q0); setSel(0); setOpen(true); emit('search-state', true);
-    setTimeout(() => input.current?.focus(), 30);
   };
+  useLayoutEffect(() => { if (open) input.current?.focus({ preventScroll: true }); }, [open]);
   useEffect(() => {
-    const offs = [on('search', (o) => { if (o === true) openIt(); else if (typeof o === 'string') openIt(o); }), on<{ type: string }>('key', (a) => { if (a.type === 'escape') { setOpen(false); emit('search-state', false); } })];
+    const hide = () => { setOpen(false); emit('search-state', false); };
+    const offs = [on('search', (o) => { if (o === true) openIt(); else if (typeof o === 'string') openIt(o); }), on<{ type: string }>('key', (a) => { if (a.type === 'escape' && input.current) close(); })];
     const click = (e: MouseEvent) => { const t = (e.target as HTMLElement).closest('[data-open-search]'); if (t) { e.preventDefault(); openIt(); } };
     document.addEventListener('click', click);
+    document.addEventListener(layerNavigation, hide);
     if (location.hash === '#search') openIt();
-    return () => { offs.forEach((f) => f()); document.removeEventListener('click', click); };
+    return () => { offs.forEach((f) => f()); document.removeEventListener('click', click); document.removeEventListener(layerNavigation, hide); };
   }, []);
 
   const runCmd = (id: string) => {
@@ -130,13 +138,13 @@ export default function Palette() {
   const onKey = (e: KeyboardEvent) => {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const n = Math.min(rows.length - 1, Math.max(0, cur + (e.key === 'ArrowDown' ? 1 : -1))); setSel(n); scrollTo(n); }
     else if (e.key === 'Enter') { e.preventDefault(); rows[cur]?.run(); }
-    else if (e.key === 'Escape') { e.preventDefault(); close(); }
   };
   if (!open) return null;
   const showGroups = !q.trim().replace(/^>\s*/, '');
   return (
     <div class="pal-scrim" onClick={close}>
-      <div class="pal" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label="Command palette">
+      <div class="pal" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label="Command palette"
+        onKeyDown={(e) => { if (e.key === 'Escape' && !e.isComposing) { e.preventDefault(); e.stopPropagation(); close(); } }}>
         <div class="pal-head">
           <span class="pal-ic" aria-hidden="true"><Icon n="cmd" s={16} /></span>
           <input ref={input} aria-label="Command palette" value={q} onInput={(e) => { setQ((e.target as HTMLInputElement).value); setSel(0); }} onKeyDown={onKey} placeholder="Search commands" spellcheck={false} autocomplete="off" />

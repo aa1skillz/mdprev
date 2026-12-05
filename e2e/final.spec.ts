@@ -1,6 +1,7 @@
+import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import { ready, seedSample } from './helpers';
+import { ready, seedSample, openPhoneOutput } from './helpers';
 
 // Các test dưới đây được viết khi bài mặc định của /app/ còn là bài mẫu; gieo lại bài mẫu để chúng bắt đầu đúng như trước (xem seedSample trong helpers.ts).
 test.beforeEach(async ({ context }) => { await seedSample(context); });
@@ -62,18 +63,34 @@ test('/app/: chunk editor không nạp được thì header vẫn hiện sau ~2,
   await expect(ins).toBeVisible({ timeout: 6000 });
 });
 
-test('điện thoại 390px: chrome gọn, Export ở header và trong menu File, Inspector là pane, không tràn ngang', async ({ page }) => {
+test('điện thoại: lỗi chunk vẫn giữ wordmark, theme và một header', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.route('**/MarkdownStudio.*.js', (r) => r.abort());
+  await page.goto('/app/');
+  const header = page.locator('.appbar');
+  await expect(header).toHaveCount(1);
+  await expect(header.getByRole('link', { name: 'mdprev' })).toBeVisible();
+  await expect(header.getByRole('button', { name: 'Switch theme' })).toBeEnabled();
+  await expect(page.locator('.pv-compact')).toHaveCount(0);
+});
+
+test('điện thoại 390px: một header và một Output, tải đúng Markdown', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/app/');
   await ready(page);
-  await expect(page.locator('.appbar .pv-exportwrap')).toBeVisible(); // Export là hành động chính: luôn thấy ở header
+  const header = page.locator('.appbar');
+  await expect(header).toHaveCount(1);
+  const height = (await header.boundingBox())!.height;
+  expect(height).toBe(48);
+  await expect(header.locator('.pv-compact-title strong')).toHaveText('better-meetings.md');
+  await expect(page.locator('.pv-bar .pv-title')).toBeHidden();
   await expect(page.locator('.pv-lint, .pv-outbtn, .pv-rail, .pv-fm')).toHaveCount(0);
-  const bar = await page.locator('.pv-bar').boundingBox();
-  expect(bar!.height).toBeLessThan(60); // tên file, chế độ, Aa, Inspector cùng một hàng
-  await page.getByRole('button', { name: 'File menu', exact: true }).click();
-  await page.locator('.pv-menu-file').getByRole('button', { name: /^Export/ }).click();
-  await expect(page.getByRole('button', { name: /Download Markdown/ })).toBeVisible();
-  await page.keyboard.press('Escape');
+  await openPhoneOutput(page);
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('dialog', { name: 'Output', exact: true }).getByRole('button', { name: /^Markdown .*exact source/ }).click(),
+  ]);
+  expect(readFileSync((await download.path())!, 'utf8')).toBe(await page.locator('.ed-ta').inputValue());
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
 
@@ -84,12 +101,16 @@ for (const scheme of ['light', 'dark'] as const) {
     const page = await ctx.newPage();
     await page.goto('/app/');
     await ready(page);
-    await page.getByRole('button', { name: 'File menu', exact: true }).click();
-    await page.locator('.pv-menu-file').getByRole('button', { name: /^Export/ }).click();
+    await openPhoneOutput(page);
+    await expect(page.getByRole('dialog', { name: 'Output', exact: true })).toBeVisible();
     expect((await new AxeBuilder({ page }).analyze()).violations.map((v) => v.id)).toEqual([]);
     await page.keyboard.press('Escape');
-    await page.getByRole('button', { name: 'Inspector', exact: true }).click();
+    await page.getByRole('button', { name: 'Outline', exact: true }).click();
     await page.getByRole('tab', { name: 'Checks' }).click();
+    expect((await new AxeBuilder({ page }).analyze()).violations.map((v) => v.id)).toEqual([]);
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: /, Documents$/ }).click();
+    await expect(page.getByRole('dialog', { name: 'Documents' })).toBeVisible();
     expect((await new AxeBuilder({ page }).analyze()).violations.map((v) => v.id)).toEqual([]);
     await ctx.close();
   });

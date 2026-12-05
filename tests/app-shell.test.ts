@@ -51,6 +51,19 @@ describe('phím tắt', () => {
   it('d đổi theme, f vào zen; phím điều hướng của blog không còn', () => {
     expect(press('d').action.type).toBe('theme');
     expect(press('f').action.type).toBe('focus');
-    for (const k of ['h', 'm', 'r', 'u', 'g']) expect(press(k).action.type).toBe('none');
+    for (const k of ['m', 'r', 'u', 'g']) expect(press(k).action.type).toBe('none');
+    expect(press('h').action.type).toBe('note'); // h không còn về trang chủ (blog): giờ là highlight vùng chọn ở bản xem (tests/notes.test.ts)
+  });
+  it('+ và = tăng, - giảm cỡ chữ bản xem; không chiếm ⌘/Ctrl/Alt +/- (zoom của trình duyệt), không chạy khi gõ hay khi palette mở', () => {
+    expect(press('+').action).toEqual({ type: 'size', dir: 1 });
+    expect(press('=').action).toEqual({ type: 'size', dir: 1 });
+    expect(press('-').action).toEqual({ type: 'size', dir: -1 });
+    for (const k of ['+', '=', '-']) {
+      for (const m of [{ ctrlKey: true }, { metaKey: true }, { altKey: true }]) expect(press(k, m).action.type, `${k} ${Object.keys(m)[0]}`).toBe('none');
+      expect(press(k, { targetTag: 'TEXTAREA' }).action.type).toBe('none');
+      expect(press(k, { targetTag: 'INPUT' }).action.type).toBe('none');
+      expect(press(k, {}, true).action.type).toBe('none');
+      expect(press(k).preventDefault).toBe(false);
+    }
   });
 });

@@ -30,7 +30,7 @@ const editCopy = async (p: Page) => {
 };
 
 test.describe('undo và redo', () => {
-  test('undo vô hiệu khi văn bản chưa đổi, bật khi gõ, tắt lại khi hoàn tác hết; redo chỉ bật sau undo', async ({ page }) => {
+  test('undo vô hiệu khi văn bản chưa đổi, bật khi gõ, tắt lại khi hoàn tác hết; redo chỉ bật sau undo', { tag: '@serial' }, async ({ page }) => {
     await open(page, '# Doc\n\nbody\n');
     await expect(undoBtn(page)).toBeDisabled();
     await expect(redoBtn(page)).toBeDisabled();

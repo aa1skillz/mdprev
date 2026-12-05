@@ -7,7 +7,7 @@ test.beforeEach(async ({ context }) => { await seedSample(context); });
 
 /** Hệ thống thiết kế Quiet Pro: hành vi thật của token ở in ấn và điều khiển gốc (luật tĩnh ở tests/style-system.test.ts). */
 test.describe('Quiet Pro', () => {
-  test('in từ theme tối ra nền trắng, liên kết xanh accent sáng', async ({ page }) => {
+  test('in từ theme tối ra nền trắng, liên kết màu accent mận của theme sáng', async ({ page }) => {
     await page.addInitScript(() => { try { localStorage.setItem('mdprev-theme', 'dark'); } catch { /* bỏ qua */ } });
     await page.goto('/app/');
     await ready(page);
@@ -19,7 +19,7 @@ test.describe('Quiet Pro', () => {
       scheme: getComputedStyle(document.documentElement).colorScheme,
     }));
     expect(r.bg).toBe('#fff');
-    expect(r.link).toBe('rgb(30, 91, 161)');
+    expect(r.link).toBe('rgb(94, 63, 124)'); // #5e3f7c, accent sáng trong print.css
     expect(r.scheme).toBe('light'); // checkbox và điều khiển gốc in ra kiểu sáng trên giấy trắng
   });
 

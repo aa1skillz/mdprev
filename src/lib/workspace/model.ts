@@ -17,6 +17,8 @@ export interface Workspace {
   origin: { kind: 'skill-copy' | 'vault'; label: string };
   createdAt: number;
   updatedAt: number;
+  rev?: number; // bản ghi cũ chưa có trường này được đọc như revision 0
+  writeId?: string; // phân biệt hai tab định ghi cùng một revision khi phục hồi bản nháp
   files: WsFile[];
   /** Ảnh chụp văn bản gốc: path → text, để tính trạng thái và diff. */
   base: Record<string, string>;
@@ -82,6 +84,14 @@ export function setText(ws: Workspace, path: string, text: string, now: number):
   if (!has(ws, path)) throw new WorkspaceError('missing', `Không có file: ${path}`);
   const files = ws.files.map((f) => (f.path === path ? { path, size: byteLen(text), text } : f));
   return guard({ ...ws, files, updatedAt: now });
+}
+
+/** Chụp ô soạn để tải ZIP sau xung đột, kể cả khi phần sửa vượt giới hạn lưu. */
+export function snapshotEditorText(ws: Workspace, path: string, text: string, includeMissing = false): Workspace {
+  const file = ws.files.find((f) => f.path === path);
+  if (file ? file.text.replace(/\r\n/g, '\n') === text : !includeMissing) return ws;
+  const edited = { path, text, size: byteLen(text) };
+  return { ...ws, files: file ? ws.files.map((f) => f === file ? edited : f) : [...ws.files, edited] };
 }
 
 export function addFile(ws: Workspace, path: string, text: string, now: number): Workspace {

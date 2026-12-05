@@ -11,6 +11,7 @@ import rehypeStringify from 'rehype-stringify';
 import { visit } from 'unist-util-visit';
 import type { Element, ElementContent, Root } from 'hast';
 import { highlightBlocks } from './shiki';
+import type { Head } from './outline';
 import { idMaker } from './slug';
 import { remarkCallout } from './callout';
 import { remarkBareDomain } from './baredomain';
@@ -54,13 +55,17 @@ const BLOCKS = new Set(['p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'ul', 'ol', 'li
 
 /** id cho heading, `data-line` cho khối, khung + nút Copy cho khối code. */
 function rehypeDoc() {
-  return (tree: Root) => {
+  return (tree: Root, file: { data: Record<string, unknown> }) => {
+    const heads: Head[] = [];
+    file.data['heads'] = heads;
     const nextId = idMaker();
     visit(tree, 'element', (node: Element, index, parent) => {
       const line = node.position?.start.line;
       if (BLOCKS.has(node.tagName) && line) node.properties = { ...node.properties, 'data-line': line };
-      if (/^h[1-6]$/.test(node.tagName) && line) { // heading trong khối nhúng của vault không có vị trí nguồn: không cấp id (Outline và id của tài liệu không lệch)
-        node.properties = { ...node.properties, id: nextId(textOf(node)) };
+      if (/^h[1-6]$/.test(node.tagName)) {
+        const text = textOf(node);
+        if (line) node.properties = { ...node.properties, id: nextId(text) };
+        heads.push({ text, id: String(node.properties.id ?? ''), line: Number(line), level: Number(node.tagName[1]) });
       }
       // checkbox của task list cần tên truy cập: lấy chữ của mục
       if (node.tagName === 'input' && node.properties?.['type'] === 'checkbox' && parent && 'children' in parent) {
@@ -118,7 +123,7 @@ export function hasMath(body: string): boolean {
   return /\$\$|\$[^$\s][^$\n]*\$/.test(bare);
 }
 
-type Proc = { process: (v: string) => Promise<{ toString(): string }> };
+type Proc = { process: (v: string) => Promise<{ toString(): string; data: { heads: Head[] } }> };
 
 /** Math (KaTeX) chỉ được nạp khi tài liệu có công thức, để trang thường không phải tải thư viện. */
 const build = async (math: boolean, vault?: { ctx: VaultCtx; src: string }): Promise<Proc> => {
@@ -143,7 +148,7 @@ const getProc = (math: boolean): Promise<Proc> => {
   return made;
 };
 
-export async function renderMarkdown(src: string, vault?: VaultCtx): Promise<{ html: string; fm: FrontMatter | null }> {
+export async function renderMarkdown(src: string, vault?: VaultCtx): Promise<{ html: string; fm: FrontMatter | null; heads: Head[] }> {
   const { raw, body: rawBody } = cutFrontMatter(src);
   const body = normalizeMathDelims(rawBody); // `\(…\)` và `\[…\]` -> `$…$` và `$$…$$` trước khi dò công thức
   // thư viện YAML (~25 KB gzip) chỉ nạp khi tài liệu có front matter
@@ -151,8 +156,9 @@ export async function renderMarkdown(src: string, vault?: VaultCtx): Promise<{ h
   let proc: Proc;
   if (vault) { // bộ dựng của vault mang theo văn bản đang dựng nên không giữ lại
     try { proc = await build(hasMath(body), { ctx: vault, src }); } catch { proc = await build(false, { ctx: vault, src }); }
-    return { html: String(await proc.process(body)), fm };
+  } else {
+    try { proc = await getProc(hasMath(body)); } catch { proc = await getProc(false); } // không nạp được KaTeX: dựng không công thức
   }
-  try { proc = await getProc(hasMath(body)); } catch { proc = await getProc(false); } // không nạp được KaTeX: dựng không công thức
-  return { html: String(await proc.process(body)), fm };
+  const result = await proc.process(body);
+  return { html: String(result), fm, heads: result.data.heads };
 }

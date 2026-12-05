@@ -4,13 +4,14 @@ import { absUrl } from '../url';
 /** Dữ liệu có cấu trúc (schema.org). Chỉ trường có thật: không đánh giá, không số liệu bịa. */
 type Site = URL | undefined;
 
-export const softwareApp = (path: string, site: Site, description: string): object => ({
+export const webApp = (path: string, site: Site, description: string): object => ({
   '@context': 'https://schema.org',
-  '@type': 'SoftwareApplication',
+  '@type': 'WebApplication',
   name: 'mdprev',
+  alternateName: ['md prev', 'md preview'],
   url: absUrl(path, site),
   description,
-  applicationCategory: 'DeveloperApplication',
+  applicationCategory: 'ProductivityApplication',
   operatingSystem: 'Any (web browser)',
   isAccessibleForFree: true,
   offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },

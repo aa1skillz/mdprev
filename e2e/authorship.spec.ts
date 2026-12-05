@@ -30,7 +30,7 @@ test.describe('authorship cục bộ', () => {
     await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   });
 
-  test('gõ, dán, dán giữa chữ tự gõ, hoàn tác/làm lại: khoảng đúng; lưu qua lần tải lại; Checks có tỉ lệ và ghi chú', async ({ page }) => {
+  test('gõ, dán, dán giữa chữ tự gõ, hoàn tác/làm lại: khoảng đúng; lưu qua lần tải lại; Checks có tỉ lệ và ghi chú', { tag: '@serial' }, async ({ page }) => {
     await start(page, '# Doc\n\n');
     await page.keyboard.type('typed words here', { delay: 20 });
     await page.keyboard.press('Enter');
@@ -62,7 +62,7 @@ test.describe('authorship cục bộ', () => {
     expect(await ta(page).inputValue()).not.toMatch(/authorship|mdprev-auth/); // không ghi vào file .md
   });
 
-  test('bật authorship: Ctrl+Z vẫn hoàn tác cả đoạn vừa gõ (không lùi từng ký tự)', async ({ page }) => {
+  test('bật authorship: Ctrl+Z vẫn hoàn tác cả đoạn vừa gõ (không lùi từng ký tự)', { tag: '@serial' }, async ({ page }) => {
     await start(page, '# Doc\n\nbody\n');
     await page.keyboard.press('Enter');
     const before = await ta(page).inputValue();

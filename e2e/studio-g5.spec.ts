@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import { enterZenWrite, exportMenu, fileMenu, openInspector, seedNotes, viewOptions, viewTab } from './helpers';
+import { enterZenWrite, exportMenu, fileMenu, openInspector, openPresent, seedNotes, viewOptions, viewTab } from './helpers';
 
 test.beforeEach(async ({ context }) => { await seedNotes(context); });
 
@@ -34,7 +34,7 @@ test.describe('studio g5: editor', () => {
     await expect(ta(page)).toBeFocused();
   });
 
-  test('thao tác dòng: Alt+↑↓ chuyển, Shift+Alt+↓ nhân đôi, ⌘⇧K xoá, ⌘L chọn dòng, ⌘D chọn tiếp; Ctrl+Z hoàn tác', async ({ page }) => {
+  test('thao tác dòng: Alt+↑↓ chuyển, Shift+Alt+↓ nhân đôi, ⌘⇧K xoá, ⌘L chọn dòng, ⌘D chọn tiếp; Ctrl+Z hoàn tác', { tag: '@serial' }, async ({ page }) => {
     await open(page, 'one\ntwo\nthree\n');
     await caretAt(page, 1);
     await page.keyboard.press('Alt+ArrowDown');
@@ -200,7 +200,7 @@ test.describe('studio g5: editor', () => {
     await expect(page.locator('.md-doc img')).toHaveAttribute('src', /^blob:/);
   });
 
-  test('outline: Alt+↓ trên một mục chuyển cả mục xuống, focus ở lại mục đó', async ({ page }) => {
+  test('outline: Alt+↓ trên một mục chuyển cả mục xuống, focus ở lại mục đó', { tag: '@serial' }, async ({ page }) => {
     await open(page, '# T\n\n## A\n\na\n\n## B\n\nb\n');
     await openInspector(page, 'Outline');
     const a = page.locator('.pv-insp .pv-ol', { hasText: /^└ A$/ });
@@ -260,8 +260,7 @@ test.describe('studio g5: slides', () => {
 
   test('lưới (g), gõ số rồi Enter, màn trống (b), đồng hồ', async ({ page }) => {
     await open(page, DOC);
-    await page.getByRole('button', { name: 'present' }).click();
-    const dlg = page.getByRole('dialog', { name: 'Slides' });
+    const dlg = await openPresent(page);
     await page.keyboard.press('g');
     await expect(dlg.getByRole('option')).toHaveCount(3);
     await page.keyboard.press('ArrowRight'); await page.keyboard.press('ArrowRight');
@@ -287,6 +286,9 @@ test.describe('studio g5: slides', () => {
       page.once('dialog', (d) => void d.accept());
       await fileMenu(page).click();
       await page.getByRole('button', { name: 'Sample' }).click();
+      // Sample mở thẳng Read trên mobile. Desktop cần chuyển sang Read để làm nóng sơ đồ.
+      if (w <= 640) await expect(viewTab(page, 'Edit')).toBeVisible();
+      else await viewTab(page, 'Read').click();
       await expect(page.locator('.pv-page .md-doc h1')).toHaveText('Better meetings');
       await ready(page);
       // sơ đồ Mermaid dựng sau (nội dung đổi thật, slide fit lại một lần): chờ xong rồi mới đo
@@ -361,24 +363,35 @@ test.describe('studio g5: slides', () => {
   });
 
   test('slide dài: cuộn ở presenter và màn chiếu đồng bộ hai chiều, hết đáy mới sang slide sau', async ({ page, context }) => {
-    await open(page, '# Long\n\n' + Array.from({ length: 60 }, (_, i) => `- item ${i}`).join('\n') + '\n\n---\n\n# End\n');
+    await open(page, '# Long\n\n' + Array.from({ length: 120 }, (_, i) => `- item ${i}`).join('\n') + '\n\n---\n\n# End\n');
     await page.getByRole('button', { name: 'present' }).click();
     const [pop] = await Promise.all([context.waitForEvent('page'), page.getByRole('button', { name: 'PRESENTER' }).click()]);
     await pop.waitForLoadState();
     await expect(pop.locator('.pr-count')).toHaveText('1 / 2');
     const main = page.locator('.sl-slide .sv-canvas[data-overflow="1"]');
     const side = pop.locator('.pr-cur .sv-canvas[data-overflow="1"]');
-    const frac = (l: typeof main) => l.evaluate((e) => e.scrollTop / (e.scrollHeight - e.clientHeight));
+    const position = (l: typeof main) => l.evaluate((e) => ({ top: e.scrollTop, height: e.clientHeight, room: e.scrollHeight - e.clientHeight }));
+    const down = async (from: Page, canvas: typeof main) => {
+      const { top, height, room } = await position(canvas);
+      expect(room - top).toBeGreaterThan(2);
+      const target = Math.min(room, top + height * 0.8) / room;
+      await from.keyboard.press('ArrowDown');
+      await expect.poll(async () => {
+        const positions = await Promise.all([position(main), position(side)]);
+        return Math.max(...positions.map((p) => Math.abs(p.top - target * p.room)));
+      }).toBeLessThanOrEqual(2); // cuộn mượt, sai số làm tròn theo px logic của mỗi khung
+      await expect(page.locator('.sl-count')).toHaveText('1 / 2');
+      await expect(pop.locator('.pr-count')).toHaveText('1 / 2');
+    };
+    await expect(main).toHaveCount(1);
     await expect(side).toHaveCount(1);
-    await pop.evaluate(() => document.fonts.ready); // fit chạy lại khi font nạp xong và đưa cuộn về đầu
-    await pop.keyboard.press('ArrowDown'); // presenter cuộn → màn chiếu theo
-    await page.waitForTimeout(500); // màn chiếu ở thẻ nền: để kênh giao tin xong
-    await expect.poll(() => frac(main)).toBeGreaterThan(0.1);
-    await expect.poll(async () => Math.abs((await frac(main)) - (await frac(side)))).toBeLessThan(0.03);
-    await page.keyboard.press('ArrowDown'); // màn chiếu cuộn → presenter theo
-    await expect.poll(async () => Math.abs((await frac(main)) - (await frac(side)))).toBeLessThan(0.03);
-    await expect(pop.locator('.pr-count')).toHaveText('1 / 2');
-    await expect.poll(async () => { await page.keyboard.press('ArrowDown'); await page.waitForTimeout(250); return page.locator('.sl-count').textContent(); }).toBe('2 / 2'); // cuộn mượt: bấm tới khi chạm đáy rồi mới sang slide
+    await Promise.all([page, pop].map((p) => p.evaluate(() => document.fonts.ready)));
+    await down(pop, side); // presenter cuộn → màn chiếu theo
+    await down(page, main); // màn chiếu cuộn → presenter theo
+    await down(page, main); // tới đáy vẫn ở slide 1
+    await expect.poll(async () => { const { room, top } = await position(main); return room - top; }).toBeLessThanOrEqual(2);
+    await page.keyboard.press('ArrowDown');
+    await expect(page.locator('.sl-count')).toHaveText('2 / 2');
     await expect(pop.locator('.pr-count')).toHaveText('2 / 2');
   });
 
@@ -403,8 +416,9 @@ test.describe('studio g5: slides', () => {
     });
     await expect(more).toHaveAttribute('data-on', '1'); // đầu slide: còn nội dung bên dưới
     expect(await cut()).toBeLessThanOrEqual(H - 29); // chừa dải cho mũi tên
-    expect(await straddle()).toBe(0);
+    await expect.poll(straddle).toBe(0);
     await cv.evaluate((e) => { e.style.scrollBehavior = 'auto'; e.scrollTop = 400; });
+    await expect(cv).toHaveAttribute('data-scrolling', '');
     await expect.poll(straddle).toBe(0); // giữa slide: vẫn không có nửa dòng
     await expect(more).toHaveAttribute('data-on', '1');
     await cv.evaluate((e) => { e.scrollTop = e.scrollHeight; });
@@ -477,10 +491,10 @@ test.describe('studio g5: slides', () => {
     await page.getByRole('button', { name: 'present' }).click();
     await expect(page.locator('.sl-slide .sv-canvas')).toHaveCount(1);
     await page.evaluate(() => document.fonts.ready);
+    const scale = () => page.locator('.sl-slide .sl-doc').evaluate((e) => parseFloat((e as HTMLElement).style.transform.replace(/[^0-9.]/g, '')) || 1);
+    await expect.poll(scale).toBeLessThan(1); // việc thu vừa chạy sau khung hình đầu: đọc ngay thì còn 1 (cả main chập chờn ~5/12 trên WebKit)
     await expect.poll(() => page.locator('.sl-slide .sv-canvas').evaluate((e) => e.dataset['overflow'] ?? '')).toBe('');
-    const f = await page.locator('.sl-slide .sl-doc').evaluate((e) => parseFloat((e as HTMLElement).style.transform.replace(/[^0-9.]/g, '')) || 1);
-    expect(f).toBeGreaterThanOrEqual(0.55); // không thu quá sàn
-    expect(f).toBeLessThan(1);
+    expect(await scale()).toBeGreaterThanOrEqual(0.55); // không thu quá sàn
   });
 
   test('presenter chỉ bám đúng màn chiếu đã mở nó: hai tab chiếu hai bộ khác nhau không lẫn nhau; hiện tên bộ', async ({ page, context }) => {
@@ -524,7 +538,7 @@ test.describe('studio g5: slides', () => {
 
   test('slides: laser (l) chặn click chuyển slide; click bảng phóng to, Esc đóng phóng to trước', async ({ page }) => {
     await open(page, '# One\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\n---\n\n# Two\n');
-    await page.getByRole('button', { name: 'present' }).click();
+    await openPresent(page);
     await page.keyboard.press('l');
     await expect(page.locator('.sl[data-laser]')).toHaveCount(1);
     await page.mouse.move(200, 400);
@@ -592,7 +606,7 @@ test.describe('studio g5: a11y và cửa sổ presenter', () => {
     await expect(page.getByRole('listbox', { name: 'Insert block' })).toBeVisible();
     await scan(page, 'slash');
     await page.keyboard.press('Escape');
-    await page.getByRole('button', { name: 'present' }).click();
+    await openPresent(page);
     await page.keyboard.press('g');
     await scan(page, 'grid');
     await page.keyboard.press('g');
@@ -653,13 +667,21 @@ test.describe('studio g6: images, bảng, outline zen, slide PDF', () => {
     await expect(panel.locator('.as-row')).toHaveCount(2);
     await expect(panel.locator('.as-row', { hasText: 'keep.png' })).toContainText('in document');
     await expect(panel.locator('.as-row', { hasText: 'drop.png' })).toContainText('unused');
-    page.once('dialog', (d) => void d.accept());
+    // không dùng confirm() gốc (trình duyệt/trình điều khiển tự huỷ nó nên nút như "chết"): hỏi bằng lần bấm thứ hai
     await panel.getByRole('button', { name: /REMOVE 1 UNUSED/ }).click();
+    await expect(panel.locator('.as-row')).toHaveCount(2); // lần một chỉ hỏi
+    await panel.getByRole('button', { name: /SURE\? DELETE 1/ }).click();
     await expect(panel.locator('.as-row')).toHaveCount(1);
     await expect(panel.locator('.as-row')).toContainText('keep.png');
+    // DELETE từng ảnh: ảnh đang dùng hỏi hai lần và báo "IN USE"
+    await panel.getByRole('button', { name: 'DELETE', exact: true }).click();
+    await expect(panel.getByRole('button', { name: 'IN USE · SURE?' })).toBeVisible();
+    await expect(panel.getByRole('status')).toHaveText('Deleting this image will leave broken references wherever it is used.');
+    await panel.getByRole('button', { name: 'IN USE · SURE?' }).click();
+    await expect(panel.locator('.as-row')).toHaveCount(0);
   });
 
-  test('thanh bảng: hiện khi con trỏ trong bảng, thêm cột, sắp xếp, căn; không lấy focus khỏi ô soạn', async ({ page }) => {
+  test('thanh bảng: hiện khi con trỏ trong bảng, thêm cột, sắp xếp, căn; không lấy focus khỏi ô soạn', { tag: '@serial' }, async ({ page }) => {
     await open(page, '# T\n\n| Name | Qty |\n| --- | --- |\n| b | 10 |\n| a | 2 |\n');
     const bar = page.getByRole('toolbar', { name: 'Table' });
     await expect(bar).toHaveCount(0);
@@ -712,13 +734,15 @@ test.describe('studio g6: images, bảng, outline zen, slide PDF', () => {
   test('PDF trong Present in được slide; in PDF xong tiêu đề tab trở lại như cũ (kể cả bấm hai lần liên tiếp)', async ({ page }) => {
     await open(page, '# One\n\nfirst\n\n---\n\n## Two\n\nsecond\n');
     await page.evaluate(() => { (window as unknown as { print: () => void }).print = () => { document.documentElement.dataset['printed'] = String(Number(document.documentElement.dataset['printed'] ?? 0) + 1); }; });
+    const root = page.locator('html');
     await page.getByRole('button', { name: 'present' }).click();
     await page.getByRole('button', { name: 'PDF', exact: true }).click();
-    await expect(page.locator('html[data-printed]')).toHaveCount(1);
+    await expect(root).toHaveAttribute('data-printed', '1');
     await expect(page.locator('.sl')).toHaveCount(1); // Present vẫn sống
     await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
     await page.keyboard.press('Escape');
     for (let i = 0; i < 2; i++) { await exportMenu(page).click(); await page.getByRole('button', { name: /^PDF \(print\)/ }).click(); }
+    await expect(root).toHaveAttribute('data-printed', '3');
     await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
     await expect.poll(() => page.title()).toBe('one.md · mdprev');
   });

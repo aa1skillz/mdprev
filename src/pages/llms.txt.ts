@@ -9,12 +9,12 @@ export const GET: APIRoute = ({ site }) => {
 
 > A free, private Markdown editor and an inspector for agent skills (SKILL.md folders). It runs in the browser: nothing you open is uploaded, there is no account and no analytics.
 
-mdprev does two things. The editor writes Markdown with a live preview and exports PDF, Word (.docx), HTML, EPUB, LaTeX, TextPack and slides. It also makes password-protected share links (encrypted on the device; expiry is soft), turns a folder of notes with [[wikilinks]] into a static site, and has Style Check, authorship marks and document themes. It does not host, sync, collaborate or use AI. The skill inspector reads an agent skill from a GitHub link, a zip or a folder and reports the specification check, the estimated token cost at three levels and the scripts worth reading. It never runs a script. Token counts are estimates (characters divided by four).
+mdprev does two things. The editor writes Markdown with a live preview, offers Zen for writing or reading, opens a separate presenter window for slides, and exports PDF, Word (.docx), HTML, EPUB, LaTeX, TextPack and slides. It also makes password-protected share links (encrypted on the device; expiry is soft), turns a folder of notes with [[wikilinks]] into a static site, and has Style Check, authorship marks and document themes. It does not host, sync, collaborate or use AI. The skill inspector reads an agent skill from a GitHub link, a zip or a folder and reports the specification check, the estimated token cost at three levels and the scripts worth reading. It never runs a script. Token counts are estimates (characters divided by four).
 
 ## Tools
 
 - [Markdown editor](${u('/app/')}): write, preview, share a link (optionally with a password), export PDF, Word, HTML, EPUB, LaTeX, TextPack and slides, publish a vault as a static site
-- [Features](${u('/features/')}): what paid editors charge for that is free here, with dated prices, and what mdprev does not do
+- [Features](${u('/features/')}): editing, Zen, slides, export formats and local storage limits
 - [Skill inspector](${u('/skill-inspector/')}): what it checks, a real report for 20 public skills, and its limits
 
 ## Guides

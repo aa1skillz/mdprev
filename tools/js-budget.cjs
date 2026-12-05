@@ -13,21 +13,29 @@ const BUDGET = [
   // Khách lần đầu chưa tương tác: editor chưa nạp (HomeStudio.tsx), nên trang chủ chỉ nặng như trang tĩnh.
   { name: 'home, first visit, no interaction /', path: '/', seed: null, kb: 40 },
   // 2026-11-17: 190 → 194 cho phần nối UI của 6 tính năng miễn phí (spec 2026-11-17-free-pro-features); logic của chúng đều nạp lười.
-  { name: 'home, tool-first / (returning visitor, short document)', path: '/', seed: '# Notes\n\nHello **world**.\n', kb: 194 },
+  // 2026-11-26: home tool-first 194 → 195 cho phép đo vị trí nút Sync scroll (effect + ResizeObserver trong MarkdownStudio, ~0,6 KB); app core vẫn 194.
+  // Mobile v3: thêm 3 KB cho header và hàng phím dùng ngay. Sheet và clipboard vẫn nạp khi mở More.
+  { name: 'home, tool-first / (returning visitor, short document)', path: '/', seed: '# Notes\n\nHello **world**.\n', kb: 198 },
   // Trần đặt trước khi làm: tải đầu của trang Inspector, chưa mở Preview.
   { name: 'inspect, import screen', path: '/app/inspect/', seed: null, kb: 80 },
-  { name: 'app, short document (core)', path: '/app/', seed: '# Notes\n\nHello **world**.\n', kb: 194 },
+  { name: 'app, short document (core)', path: '/app/', seed: '# Notes\n\nHello **world**.\n', kb: 197 },
   // Khách mới mở /app/: tài liệu trống + thẻ chào, nên chỉ nặng như lõi (không Mermaid/KaTeX/Shiki).
-  { name: 'app, first visit (empty document + welcome card)', path: '/app/', seed: null, kb: 194 },
+  { name: 'app, first visit (empty document + welcome card)', path: '/app/', seed: null, kb: 197 },
   // Bài mẫu không còn là mặc định: gieo SAMPLE_MD như khi khách bấm "Try a sample" (trước đây hàng này chạy với seed null và nhận bài mẫu mặc định).
   { name: 'app, sample document (Mermaid + KaTeX + Shiki)', path: '/app/', seed: SAMPLE_MD, kb: 1150 },
 ];
 
+const MOBILE = { viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true };
+const mobileStudio = BUDGET.filter(({ path, kb }) => path === '/' || (path === '/app/' && kb === 197));
+
 (async () => {
   const b = await chromium.launch();
   let fail = false;
-  for (const { name, path, seed, kb: limit } of BUDGET) {
-    const ctx = await b.newContext({ serviceWorkers: 'block' });
+  for (const { name, path, seed, kb: limit, device } of [
+    ...BUDGET,
+    ...mobileStudio.map((row) => ({ ...row, name: row.name + ' · mobile 360×740', device: MOBILE })),
+  ]) {
+    const ctx = await b.newContext({ serviceWorkers: 'block', ...device });
     if (seed) await ctx.addInitScript((m) => { try { localStorage.setItem('mdprev-md', m); } catch { /* bỏ qua */ } }, seed);
     const pg = await ctx.newPage();
     const js = new Map();

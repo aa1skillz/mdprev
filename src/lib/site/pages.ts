@@ -5,15 +5,15 @@
 export interface SitePage { path: string; lastmod: string }
 
 export const INDEXABLE: SitePage[] = [
-  { path: '/', lastmod: '2026-11-17' },
-  { path: '/skill-inspector/', lastmod: '2026-11-13' },
-  { path: '/features/', lastmod: '2026-11-17' },
-  { path: '/privacy/', lastmod: '2026-11-17' },
-  { path: '/guides/', lastmod: '2026-11-17' },
-  { path: '/guides/publish-a-markdown-vault-as-a-static-site/', lastmod: '2026-11-17' },
-  { path: '/guides/share-a-markdown-document-with-a-password/', lastmod: '2026-11-17' },
+  { path: '/', lastmod: '2026-11-28' },
+  { path: '/skill-inspector/', lastmod: '2026-11-28' },
+  { path: '/features/', lastmod: '2026-11-28' },
+  { path: '/privacy/', lastmod: '2026-11-28' },
+  { path: '/guides/', lastmod: '2026-11-28' },
+  { path: '/guides/publish-a-markdown-vault-as-a-static-site/', lastmod: '2026-11-28' },
+  { path: '/guides/share-a-markdown-document-with-a-password/', lastmod: '2026-11-28' },
   { path: '/guides/install-a-skill-in-claude-code/', lastmod: '2026-11-16' },
   { path: '/guides/what-is-inside-a-skill-md/', lastmod: '2026-11-13' },
   { path: '/guides/how-much-context-does-a-skill-cost/', lastmod: '2026-11-13' },
-  { path: '/guides/markdown-to-pdf-word-and-slides/', lastmod: '2026-11-17' },
+  { path: '/guides/markdown-to-pdf-word-and-slides/', lastmod: '2026-11-28' },
 ];

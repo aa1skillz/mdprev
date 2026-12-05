@@ -105,9 +105,29 @@ describe('pack / unpack', () => {
       { v: 1, steps: [{ f: -1, d: '', i: 'a' }], idx: 1, h: hashText(t) }, { v: 1, steps: [{ f: 0, d: '', i: 'a' }], idx: 3, h: hashText(t) }]) expect(unpack(bad, t)).toBeNull();
   });
   it('không có bước thì không lưu', () => { expect(pack(emptyLog(), 'x')).toBeNull(); });
+  it('giữ đáy và con trỏ redo của nhật ký đã replay khi nạp lại', () => {
+    const l = emptyLog();
+    record(l, 'A', 'B', 'insertText');
+    record(l, 'B', 'A', 'insertText');
+    const restored = logOf(unpack(pack(l, 'A'), 'A')!);
+    record(restored, 'A', 'B', 'historyUndo');
+    const saved = pack(restored, 'B');
+    expect(saved).toMatchObject({ floor: 0, idx: 1 });
+    expect(logOf(unpack(saved, 'B')!)).toEqual(restored);
+  });
 });
 
 describe('giới hạn replay', () => {
+  it('giữ Undo native cho lần dán nặng vừa nhập và bỏ bước ấy khỏi bản replay', () => {
+    const l = { ...emptyLog(), floor: 0 as const };
+    const text = 'x\n'.repeat(80);
+    record(l, '', text, 'insertFromPaste');
+    expect(pack(l, text)).toBeNull();
+    expect(l.idx).toBe(1);
+    record(l, text, '', 'historyUndo');
+    expect(l.idx).toBe(0);
+    expect(canRedoLog(l)).toBe(true);
+  });
   it('bước quá nặng (nhiều dòng/ký tự) là rào chắn: bỏ nó và mọi bước trước nó', () => {
     const l = emptyLog(); let t = type(l, '', 'ab');
     record(l, t, t + 'x\n'.repeat(80), 'insertFromPaste'); t += 'x\n'.repeat(80);

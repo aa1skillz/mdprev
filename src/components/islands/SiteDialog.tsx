@@ -1,5 +1,5 @@
 /** Xuất vault thành site tĩnh (mục 2). Nạp lười cùng bộ dựng site: kiểm link hỏng ngay khi mở, rồi mới dựng zip. */
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { buildSiteZip, checkVault, type SiteImage, type SiteNote } from '../../lib/vault/site';
 import { assetBlob } from '../../lib/studio/assets';
 
@@ -23,7 +23,9 @@ export default function SiteDialog(p: SiteDialogProps) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const inp = useRef<HTMLInputElement>(null);
-  useEffect(() => { inp.current?.focus(); }, []);
+  const live = useRef(true);
+  useLayoutEffect(() => { inp.current?.focus(); return () => { live.current = false; }; }, []);
+  const cancel = () => { live.current = false; p.onClose(); };
 
   const go = async () => {
     if (busy) return;
@@ -35,15 +37,17 @@ export default function SiteDialog(p: SiteDialogProps) {
       let lost = 0;
       for (const i of p.images) { const bl = await assetBlob(i.id); if (bl) imgs.push({ path: i.path, bytes: new Uint8Array(await bl.arrayBuffer()) }); else lost++; }
       const r = await buildSiteZip(p.notes, { title: title.trim() || p.name, baseUrl: b || undefined, now: new Date() }, imgs);
+      if (!live.current) return;
       const n = (p.name.replace(/[^\w.-]+/g, '-').replace(/^-+|-+$/g, '') || 'site') + '-site.zip';
       const a = document.createElement('a');
       a.href = URL.createObjectURL(new Blob([r.zip as BlobPart], { type: 'application/zip' })); a.download = n;
       document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-      p.onClose(`DOWNLOADED ${n} · ${r.pages} ${r.pages === 1 ? 'PAGE' : 'PAGES'}${r.images ? ` · ${r.images} ${r.images === 1 ? 'IMAGE' : 'IMAGES'}` : ''}${lost ? ` · ${lost} MISSING ${lost === 1 ? 'IMAGE' : 'IMAGES'}` : ''}${r.broken.length ? ` · ${r.broken.length} BROKEN ${r.broken.length === 1 ? 'LINK' : 'LINKS'}` : ''}`);
+      const action = matchMedia('(max-width: 640px)').matches ? 'Download requested ·' : 'DOWNLOADED';
+      p.onClose(`${action} ${n} · ${r.pages} ${r.pages === 1 ? 'PAGE' : 'PAGES'}${r.images ? ` · ${r.images} ${r.images === 1 ? 'IMAGE' : 'IMAGES'}` : ''}${lost ? ` · ${lost} MISSING ${lost === 1 ? 'IMAGE' : 'IMAGES'}` : ''}${r.broken.length ? ` · ${r.broken.length} BROKEN ${r.broken.length === 1 ? 'LINK' : 'LINKS'}` : ''}`);
     } catch { setBusy(false); setErr('Could not build the site in this browser.'); }
   };
   const key = (ev: KeyboardEvent) => {
-    if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); p.onClose(); }
+    if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); cancel(); }
     else if (ev.key === 'Enter' && !ev.isComposing && (ev.target as HTMLElement).tagName === 'INPUT') { ev.preventDefault(); void go(); }
   };
   const nb = check.broken.length;
@@ -75,7 +79,7 @@ export default function SiteDialog(p: SiteDialogProps) {
       </div>
       <p class="pv-sharenote">One page per note, with backlinks, link previews and the vault's images. It also opens from disk; upload the unzipped folder to any static host.</p>
       <span class="pv-guard-act">
-        <button type="button" onClick={() => p.onClose()}>Cancel</button>
+        <button type="button" onClick={cancel}>Cancel</button>
         <button type="button" class="pv-guard-go" onClick={() => void go()} disabled={busy}>{busy ? 'Building…' : nb ? 'Export anyway' : 'Export zip'}</button>
       </span>
     </div>

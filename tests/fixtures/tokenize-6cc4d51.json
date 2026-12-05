@@ -1,0 +1,368 @@
+[
+  {
+    "name": "front matter không đóng",
+    "src": "---\ntitle: Tiếng Việt\n# vẫn là thuộc tính\n",
+    "tokens": [
+      [
+        {
+          "text": "---",
+          "cls": "fmk"
+        }
+      ],
+      [
+        {
+          "text": "title",
+          "cls": "fmk"
+        },
+        {
+          "text": ":",
+          "cls": "mk"
+        },
+        {
+          "text": " Tiếng Việt",
+          "cls": "fmv"
+        }
+      ],
+      [
+        {
+          "text": "# vẫn là thuộc tính",
+          "cls": "fmv"
+        }
+      ],
+      [
+        {
+          "text": "",
+          "cls": "fmv"
+        }
+      ]
+    ]
+  },
+  {
+    "name": "bảng có pipe giữa dòng",
+    "src": "| a | b |\n| - | - |\nx | **y**\nend\nx | y",
+    "tokens": [
+      [
+        {
+          "text": "|",
+          "cls": "tbl"
+        },
+        {
+          "text": " a ",
+          "cls": "tbh"
+        },
+        {
+          "text": "|",
+          "cls": "tbl"
+        },
+        {
+          "text": " b ",
+          "cls": "tbh"
+        },
+        {
+          "text": "|",
+          "cls": "tbl"
+        }
+      ],
+      [
+        {
+          "text": "| - | - |",
+          "cls": "tbs"
+        }
+      ],
+      [
+        {
+          "text": "x ",
+          "cls": ""
+        },
+        {
+          "text": "|",
+          "cls": "tbl"
+        },
+        {
+          "text": " ",
+          "cls": ""
+        },
+        {
+          "text": "**",
+          "cls": "mk"
+        },
+        {
+          "text": "y",
+          "cls": "b"
+        },
+        {
+          "text": "**",
+          "cls": "mk"
+        }
+      ],
+      [
+        {
+          "text": "end",
+          "cls": ""
+        }
+      ],
+      [
+        {
+          "text": "x | y",
+          "cls": ""
+        }
+      ]
+    ]
+  },
+  {
+    "name": "fence md",
+    "src": "```md\n# Tiêu đề\n\n- **đậm** và `mã`\n```\nngoài",
+    "tokens": [
+      [
+        {
+          "text": "```",
+          "cls": "cf"
+        },
+        {
+          "text": "md",
+          "cls": "lang"
+        }
+      ],
+      [
+        {
+          "text": "#",
+          "cls": "mk h"
+        },
+        {
+          "text": " ",
+          "cls": ""
+        },
+        {
+          "text": "Tiêu đề",
+          "cls": "h"
+        }
+      ],
+      [
+        {
+          "text": "",
+          "cls": ""
+        }
+      ],
+      [
+        {
+          "text": "",
+          "cls": ""
+        },
+        {
+          "text": "-",
+          "cls": "li"
+        },
+        {
+          "text": " ",
+          "cls": ""
+        },
+        {
+          "text": "**",
+          "cls": "mk"
+        },
+        {
+          "text": "đậm",
+          "cls": "b"
+        },
+        {
+          "text": "**",
+          "cls": "mk"
+        },
+        {
+          "text": " và ",
+          "cls": ""
+        },
+        {
+          "text": "`mã`",
+          "cls": "code"
+        }
+      ],
+      [
+        {
+          "text": "```",
+          "cls": "cf"
+        }
+      ],
+      [
+        {
+          "text": "ngoài",
+          "cls": ""
+        }
+      ]
+    ]
+  },
+  {
+    "name": "CRLF",
+    "src": "---\r\ntitle: Tiếng Việt\r\n---\r\n# Đề mục\r\n```js\r\nconst n = 2\r\n```\r\n",
+    "tokens": [
+      [
+        {
+          "text": "---\r",
+          "cls": "hr"
+        }
+      ],
+      [
+        {
+          "text": "title: Tiếng Việt\r",
+          "cls": ""
+        }
+      ],
+      [
+        {
+          "text": "---\r",
+          "cls": "hr"
+        }
+      ],
+      [
+        {
+          "text": "# Đề mục\r",
+          "cls": ""
+        }
+      ],
+      [
+        {
+          "text": "```js\r",
+          "cls": ""
+        }
+      ],
+      [
+        {
+          "text": "const n = 2\r",
+          "cls": ""
+        }
+      ],
+      [
+        {
+          "text": "```\r",
+          "cls": ""
+        }
+      ],
+      [
+        {
+          "text": "",
+          "cls": ""
+        }
+      ]
+    ]
+  },
+  {
+    "name": "tiếng Việt",
+    "src": "# Tiếng Việt\n\nĐây là **đậm**, *nghiêng* và [liên kết](https://x.dev).\n> Trích dẫn có dấu\n- [x] Đã xong",
+    "tokens": [
+      [
+        {
+          "text": "#",
+          "cls": "mk h"
+        },
+        {
+          "text": " ",
+          "cls": ""
+        },
+        {
+          "text": "Tiếng Việt",
+          "cls": "h"
+        }
+      ],
+      [
+        {
+          "text": "",
+          "cls": ""
+        }
+      ],
+      [
+        {
+          "text": "Đây là ",
+          "cls": ""
+        },
+        {
+          "text": "**",
+          "cls": "mk"
+        },
+        {
+          "text": "đậm",
+          "cls": "b"
+        },
+        {
+          "text": "**",
+          "cls": "mk"
+        },
+        {
+          "text": ", ",
+          "cls": ""
+        },
+        {
+          "text": "*",
+          "cls": "mk"
+        },
+        {
+          "text": "nghiêng",
+          "cls": "it"
+        },
+        {
+          "text": "*",
+          "cls": "mk"
+        },
+        {
+          "text": " và ",
+          "cls": ""
+        },
+        {
+          "text": "[",
+          "cls": "mk"
+        },
+        {
+          "text": "liên kết",
+          "cls": "link"
+        },
+        {
+          "text": "](",
+          "cls": "mk"
+        },
+        {
+          "text": "https://x.dev",
+          "cls": "url"
+        },
+        {
+          "text": ")",
+          "cls": "mk"
+        },
+        {
+          "text": ".",
+          "cls": ""
+        }
+      ],
+      [
+        {
+          "text": "> ",
+          "cls": "qm"
+        },
+        {
+          "text": "Trích dẫn có dấu",
+          "cls": "q"
+        }
+      ],
+      [
+        {
+          "text": "",
+          "cls": ""
+        },
+        {
+          "text": "-",
+          "cls": "li"
+        },
+        {
+          "text": " ",
+          "cls": ""
+        },
+        {
+          "text": "[x]",
+          "cls": "task-done"
+        },
+        {
+          "text": " Đã xong",
+          "cls": "done"
+        }
+      ]
+    ]
+  }
+]

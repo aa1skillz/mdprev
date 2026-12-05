@@ -9,7 +9,8 @@ const STORE = 'files';
 export const MAX_ASSET_BYTES = 8 * 1024 * 1024;
 const EXT: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp', 'image/svg+xml': 'svg', 'image/avif': 'avif' };
 
-interface Rec { id: string; type: string; name: string; blob: Blob; t: number }
+// Không có `pending` nghĩa là ảnh đã được dùng; các record cũ đọc theo cùng quy ước.
+interface Rec { id: string; type: string; name: string; blob: Blob; t: number; pending?: string[] }
 
 let dbp: Promise<IDBDatabase | null> | null = null;
 function open(): Promise<IDBDatabase | null> {
@@ -46,18 +47,72 @@ async function hashId(blob: Blob, type: string): Promise<string> {
   }
 }
 
-/** Lưu ảnh, trả id (cùng nội dung thì cùng id, không lưu hai lần). Null nếu không lưu được. */
-export async function putAsset(file: Blob, name: string): Promise<string | null> {
+/** Ghi nhận lượt dán đang chờ chèn, chỉ giữ ảnh mới nếu có ít nhất một lượt chèn thành công. */
+export function putPastedAsset(file: File, owner: string, canStore: () => boolean): Promise<string | null> {
+  return saveAsset(file, file.name, canStore, owner);
+}
+
+/** Lưu ảnh theo id nội dung. Trả null nếu lưu lỗi hoặc caller huỷ trước transaction ghi. */
+export function putAsset(file: Blob, name: string, canStore?: () => boolean): Promise<string | null> {
+  return saveAsset(file, name, canStore);
+}
+
+async function saveAsset(file: Blob, name: string, canStore?: () => boolean, owner?: string): Promise<string | null> {
   if (!isImage(file)) return null;
   const db = await open(); if (!db) return null;
   try {
     const id = await hashId(file, file.type);
+    if (canStore && !canStore()) return null;
     const tx = db.transaction(STORE, 'readwrite');
-    tx.objectStore(STORE).put({ id, type: file.type, name, blob: file, t: Date.now() } satisfies Rec);
+    const store = tx.objectStore(STORE);
+    const record: Rec = { id, type: file.type, name, blob: file, t: Date.now() };
+    if (owner) {
+      const lookup = store.get(id) as IDBRequest<Rec | undefined>;
+      lookup.onsuccess = () => {
+        if (!canStore?.()) { tx.abort(); return; }
+        const existing = lookup.result;
+        if (existing && !existing.pending) return;
+        record.pending = [...new Set([...(existing?.pending ?? []), owner])];
+        try { store.put(record).onsuccess = () => { if (!canStore()) tx.abort(); }; }
+        catch { tx.abort(); }
+      };
+    } else store.put(record);
     const ok = await new Promise<boolean>((res) => { tx.oncomplete = () => res(true); tx.onerror = () => res(false); tx.onabort = () => res(false); });
-    if (ok) urls.set(id, URL.createObjectURL(file));
+    if (ok && !urls.has(id)) {
+      try { urls.set(id, URL.createObjectURL(file)); } catch { /* ảnh đã lưu, tạo URL khi đọc lại */ }
+    }
     return ok ? id : null;
   } catch { return null; }
+}
+
+/** Chốt hoặc huỷ lượt dán sau khi ghi. Sửa danh sách lượt giữ và xoá ảnh trong cùng transaction. */
+export async function finishPastedAssets(ids: string[], owner: string, inserted: boolean): Promise<void> {
+  if (!ids.length) return;
+  const db = await open(); if (!db) return;
+  try {
+    const tx = db.transaction(STORE, 'readwrite');
+    const store = tx.objectStore(STORE);
+    const removed: string[] = [];
+    for (const id of new Set(ids)) {
+      const lookup = store.get(id) as IDBRequest<Rec | undefined>;
+      lookup.onsuccess = () => {
+        const record = lookup.result;
+        if (!record?.pending?.includes(owner)) return;
+        if (inserted) {
+          delete record.pending;
+          store.put(record);
+        } else {
+          const others = record.pending.filter((each) => each !== owner);
+          if (others.length) store.put({ ...record, pending: others });
+          else { store.delete(id); removed.push(id); }
+        }
+      };
+    }
+    await new Promise<void>((resolve) => {
+      tx.oncomplete = () => { forgetUrls(removed); resolve(); };
+      tx.onabort = () => resolve();
+    });
+  } catch { /* kho không dùng được */ }
 }
 
 /** Dữ liệu một ảnh đã lưu (cho xuất DOCX). */
@@ -69,6 +124,7 @@ async function getAsset(id: string): Promise<Rec | null> {
 }
 
 const urls = new Map<string, string>(); // id -> blob URL (sống tới khi đóng trang; cùng origin nên cửa sổ pop-out dùng được)
+const forgetUrls = (ids: string[]) => ids.forEach((id) => { const u = urls.get(id); if (u) URL.revokeObjectURL(u); urls.delete(id); });
 const ASSET = /src="asset:([a-z0-9]+\.[a-z0-9]+)"/g;
 export const idsIn = (html: string): string[] => [...new Set([...html.matchAll(ASSET)].map((m) => m[1]!))];
 export const hasAssets = (s: string): boolean => /\]\(asset:|src="asset:/.test(s);
@@ -125,7 +181,7 @@ export async function deleteAssets(ids: string[]): Promise<boolean> {
     const tx = db.transaction(STORE, 'readwrite');
     ids.forEach((id) => tx.objectStore(STORE).delete(id));
     const ok = await new Promise<boolean>((res) => { tx.oncomplete = () => res(true); tx.onerror = () => res(false); tx.onabort = () => res(false); });
-    if (ok) ids.forEach((id) => { const u = urls.get(id); if (u) URL.revokeObjectURL(u); urls.delete(id); });
+    if (ok) forgetUrls(ids);
     return ok;
   } catch { return false; }
 }

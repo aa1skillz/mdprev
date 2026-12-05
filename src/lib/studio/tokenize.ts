@@ -125,25 +125,37 @@ function mdLine(line: string, tbl: number): { spans: Span[]; tbl: number } {
   return { spans: inline(line, ''), tbl: 0 };
 }
 
-export function tokenizeLines(src: string): Span[][] {
-  const lines = src.split('\n');
+export const HL_CHUNK = 64;
+interface TokenState {
+  fm: 'start' | 'body' | 'off';
+  fence: { mark: string; fam: Fam } | null;
+  tbl: number;
+}
+const initialState: TokenState = { fm: 'start', fence: null, tbl: 0 };
+
+function tokenizeBlock(lines: string[], state: TokenState) {
+  let { fm, fence, tbl } = state;
   const out: Span[][] = [];
-  let fm: 'none' | 'in' | 'done' = lines[0] !== undefined && /^---[ \t]*$/.test(lines[0]) ? 'in' : 'none';
-  let fence: { mark: string; fam: Fam } | null = null;
-  let tbl = 0;
-  lines.forEach((line, n) => {
+  lines.forEach((line) => {
     const S = (text: string, cls: string): Span => ({ text, cls });
-    if (fm === 'in') {
-      if (n > 0 && /^---[ \t]*$/.test(line)) { fm = 'done'; out.push([S(line, 'fmk')]); return; }
-      if (n === 0) { out.push([S(line, 'fmk')]); return; }
-      const m = /^(\s*[\w.-]+)(:)(.*)$/.exec(line);
-      out.push(m ? [S(m[1] ?? '', 'fmk'), S(m[2] ?? '', 'mk'), S(m[3] ?? '', 'fmv')] : [S(line, 'fmv')]);
-      return;
+    if (fm !== 'off') {
+      if (/^---[ \t]*$/.test(line)) {
+        fm = fm === 'start' ? 'body' : 'off';
+        out.push([S(line, 'fmk')]);
+        return;
+      }
+      if (fm === 'body') {
+        const m = /^(\s*[\w.-]+)(:)(.*)$/.exec(line);
+        out.push(m ? [S(m[1] ?? '', 'fmk'), S(m[2] ?? '', 'mk'), S(m[3] ?? '', 'fmv')] : [S(line, 'fmv')]);
+        return;
+      }
+      fm = 'off';
     }
     if (fence) {
       const close = FENCE.exec(line);
       if (close && (close[2] ?? '')[0] === fence.mark[0] && (close[2] ?? '').length >= fence.mark.length && (close[3] ?? '').trim() === '') { fence = null; out.push([S(line, 'cf')]); return; }
-      out.push(fence.fam === 'md' ? mdLine(line, 0).spans : codeSpans(line, fence.fam));
+      const spans = fence.fam === 'md' ? mdLine(line, 0).spans : codeSpans(line, fence.fam);
+      out.push(spans.length ? spans : [S('', '')]);
       return;
     }
     const f = FENCE.exec(line);
@@ -156,10 +168,60 @@ export function tokenizeLines(src: string): Span[][] {
       return;
     }
     const r = mdLine(line, tbl);
-    tbl = r.tbl;
-    out.push(r.spans);
+    tbl = r.tbl ? 1 : 0; // bảng chỉ phân biệt dòng đầu với các dòng tiếp theo
+    out.push(r.spans.length ? r.spans : [{ text: '', cls: '' }]);
   });
-  return out.map((l) => (l.length ? l : [{ text: '', cls: '' }]));
+  return { lines, before: state, after: { fm, fence, tbl }, tokens: out };
+}
+
+export function tokenizeLines(src: string): Span[][] {
+  return tokenizeBlock(src.split('\n'), initialState).tokens;
+}
+
+type Block = ReturnType<typeof tokenizeBlock>;
+function matches(block: Block, lines: string[], at: number) {
+  return at >= 0 && block.lines.every((line, i) => lines[at + i] === line);
+}
+
+function sameState(a: TokenState, b: TokenState) {
+  return a.fm === b.fm && a.tbl === b.tbl && a.fence?.mark === b.fence?.mark && a.fence?.fam === b.fence?.fam;
+}
+
+/** So khối từ hai đầu: suffix vẫn tái dùng được khi chèn/xoá số dòng lẻ. */
+export function createTokenCache() {
+  let blocks: Block[] = [];
+  return (src: string): Span[][] => {
+    const lines = src.split('\n');
+    let first = 0, from = 0;
+    while (first < blocks.length && matches(blocks[first]!, lines, from)) {
+      from += blocks[first++]!.lines.length;
+    }
+    let suffix = blocks.length, to = lines.length;
+    while (suffix > first) {
+      const block = blocks[suffix - 1]!;
+      const start = to - block.lines.length;
+      if (start < from || !matches(block, lines, start)) break;
+      suffix--;
+      to = start;
+    }
+    // Ráp phần khối ngắn cạnh chỗ sửa để mỗi lần Enter không tạo một khối một dòng.
+    if (first && blocks[first - 1]!.lines.length < HL_CHUNK) from -= blocks[--first]!.lines.length;
+    if (suffix < blocks.length && blocks[suffix]!.lines.length < HL_CHUNK) to += blocks[suffix++]!.lines.length;
+    const next = blocks.slice(0, first);
+    let state = next.at(-1)?.after ?? initialState;
+    while (from < lines.length) {
+      const old = from === to ? blocks[suffix] : undefined;
+      if (old && sameState(state, old.before)) break;
+      const end = old ? from + old.lines.length : Math.min(from + HL_CHUNK, to);
+      const block = tokenizeBlock(lines.slice(from, end), state);
+      next.push(block);
+      from = end;
+      state = block.after;
+      if (old) { suffix++; to = end; }
+    }
+    blocks = next.concat(blocks.slice(suffix));
+    return blocks.flatMap((b) => b.tokens);
+  };
 }
 
 /** Một dòng token, phần ngoài [from, to) (cột UTF-16 của dòng) thêm lớp `sd`. Cắt trên chữ gốc rồi mới escape, không bao giờ cắt giữa `&amp;`. */

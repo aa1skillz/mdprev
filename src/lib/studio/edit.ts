@@ -242,7 +242,7 @@ export function collapseMarker(text: string, s: number, e: number): Edit | null 
 }
 
 /** Tab / Shift+Tab: thụt hoặc lùi hai dấu cách cho mục danh sách đang đứng hoặc cho mọi dòng trong vùng chọn nhiều dòng. Null = không áp dụng. */
-export function indentLines(text: string, s: number, e: number, dir: 1 | -1): Edit | null {
+export function indentLines(text: string, s: number, e: number, dir: 1 | -1, anyLine = false): Edit | null {
   const ls = text.lastIndexOf('\n', s - 1) + 1;
   const base = e > s && text[e - 1] === '\n' ? e - 1 : e;
   const nl = text.indexOf('\n', base);
@@ -250,7 +250,7 @@ export function indentLines(text: string, s: number, e: number, dir: 1 | -1): Ed
   const block = text.slice(ls, le);
   const rows = block.split('\n');
   const multi = rows.length > 1;
-  if (!multi && !LIST.test(rows[0] ?? '')) return null;
+  if (!anyLine && !multi && !LIST.test(rows[0] ?? '')) return null;
   let first = 0, total = 0;
   const out = rows.map((l, i) => {
     if (dir === 1) { if (l.trim() === '') return l; if (i === 0) first = 2; total += 2; return '  ' + l; }

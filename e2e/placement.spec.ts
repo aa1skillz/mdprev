@@ -1,3 +1,4 @@
+import { enterZen } from './helpers';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { inspectorTab, ready, viewTab, seedSample } from './helpers';
 
@@ -26,7 +27,7 @@ test.describe('thanh định dạng, changes, Present', () => {
     await viewTab(page, 'Read').click();
     await expect(tools).toBeHidden();
     await viewTab(page, 'Edit').click();
-    await viewTab(page, 'Zen').click();
+    await enterZen(page);
     await expect(tools).toBeHidden();
   });
 
@@ -93,7 +94,7 @@ const headerItems = (page: Page, path: string): [string, Locator][] => {
     ['theme', bar.getByRole('button', { name: 'Switch theme' })], ['Present', page.getByRole('button', { name: 'Present', exact: true })], ['Export', page.getByRole('button', { name: 'Export', exact: true })],
     ['Inspector', page.getByRole('button', { name: 'Inspector', exact: true })],
   ];
-  void path;
+  if (path === '/') items.push(['What is mdprev?', bar.locator('.appbar-about')]);
   return items;
 };
 const expectNoOverlap = async (page: Page, path: string, tag: string) => {
@@ -255,7 +256,7 @@ test.describe('sau review giai đoạn 3', () => {
     await seedSample(ph); // bài mặc định giờ là tờ giấy trống: gieo bài mẫu như trước (xem seedSample)
     const p1 = await ph.newPage();
     await open(p1);
-    await viewTab(p1, 'Edit').click(); // điện thoại mở bài mẫu ở Read
+    await expect(viewTab(p1, 'Read')).toBeVisible(); // tài liệu được seed ở Edit
     await p1.getByRole('button', { name: 'File menu', exact: true }).click(); // Edit: thanh định dạng ẩn ở điện thoại, Present nằm trong menu File
     await expect(p1.getByRole('button', { name: 'Present', exact: true })).toBeVisible();
     await page_escape(p1);

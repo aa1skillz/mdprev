@@ -24,7 +24,7 @@ test.describe('nhiều tài liệu', () => {
     expect(await val(page)).toBe('');
   });
 
-  test('đổi tab giữ chữ và con trỏ; Undo của tab cũ không rò sang tab mới', async ({ page }) => {
+  test('đổi tab giữ chữ và con trỏ; Undo của tab cũ không rò sang tab mới', { tag: '@serial' }, async ({ page }) => {
     await open(page, '# One\n\nfirst doc');
     await ta(page).evaluate((e: HTMLTextAreaElement) => e.setSelectionRange(3, 3));
     await newTab(page, '# Two\n\nsecond doc');
@@ -40,7 +40,7 @@ test.describe('nhiều tài liệu', () => {
 
   // Undo theo từng tab: nhật ký ghi từ sự kiện input, ngăn xếp gốc dựng lại bằng replay khi ô soạn lấy focus (lib/studio/undo-log.ts)
   const undoBtn = (p: Page) => p.getByRole('button', { name: /^undo/i });
-  test('gõ một dòng, đổi tab rồi quay lại: Ctrl+Z vẫn lùi đúng, Ctrl+Shift+Z làm lại, autosave theo sau', async ({ page }) => {
+  test('gõ một dòng, đổi tab rồi quay lại: Ctrl+Z vẫn lùi đúng, Ctrl+Shift+Z làm lại, autosave theo sau', { tag: '@serial' }, async ({ page }) => {
     await open(page, '# One\n\nfirst');
     await page.keyboard.press('Control+End'); await page.keyboard.type(' line typed');
     await newTab(page, '# Two\n\nsecond');
@@ -57,7 +57,7 @@ test.describe('nhiều tài liệu', () => {
     expect(await val(page)).toBe('# Two\n\nsecond'); // tab kia không bị ảnh hưởng
   });
 
-  test('bấm nút Undo khi ô soạn chưa có focus (sau đổi tab) vẫn lùi được', async ({ page }) => {
+  test('bấm nút Undo khi ô soạn chưa có focus (sau đổi tab) vẫn lùi được', { tag: '@serial' }, async ({ page }) => {
     await open(page, 'base');
     await page.keyboard.press('Control+End'); await page.keyboard.type(' more');
     await newTab(page, 'other');
@@ -68,7 +68,7 @@ test.describe('nhiều tài liệu', () => {
     expect(await val(page)).toBe('base more');
   });
 
-  test('reload: Ctrl+Z vẫn lùi từng bước và redo được', async ({ page }) => {
+  test('reload: Ctrl+Z vẫn lùi từng bước và redo được', { tag: '@serial' }, async ({ page }) => {
     await open(page, 'start');
     await page.keyboard.press('Control+End'); await page.keyboard.type(' one');
     await page.keyboard.press('Enter'); await page.keyboard.type('two'); // 2 bước: dòng 1 rồi dòng 2? (Enter nằm trong cùng mạch gõ)
@@ -92,7 +92,7 @@ test.describe('nhiều tài liệu', () => {
     await expect.poll(() => mirror(page)).toBe(typed);
   });
 
-  test('đóng tab rồi Reopen: undo vẫn còn', async ({ page }) => {
+  test('đóng tab rồi Reopen: undo vẫn còn', { tag: '@serial' }, async ({ page }) => {
     await open(page, 'keep');
     await page.keyboard.press('Control+End'); await page.keyboard.type(' typed');
     await newTab(page, 'second tab');
@@ -238,17 +238,18 @@ test.describe('nhiều tài liệu', () => {
     await page.goto('/app/'); await ta(page).fill('# One\n\naaa'); await ta(page).focus();
     await page.keyboard.press('Alt+n'); await ta(page).focus(); await page.keyboard.type('# Two\n\nbbb');
     await expect(page.locator('.pv-tablist')).toBeHidden();
-    await page.locator('.pv-tabsw').click();
-    const sheet = page.getByRole('dialog', { name: 'Open documents' });
+    await page.getByRole('button', { name: 'Done editing' }).click();
+    await page.getByRole('button', { name: /, Documents$/ }).click();
+    const sheet = page.getByRole('dialog', { name: 'Documents' });
     await expect(sheet).toBeVisible();
-    const h = await sheet.locator('.pv-tabrowgo').first().evaluate((e) => e.getBoundingClientRect().height);
+    const h = await sheet.getByRole('button', { name: /^one.md /i }).evaluate((e) => e.getBoundingClientRect().height);
     expect(h).toBeGreaterThanOrEqual(48);
-    await sheet.locator('.pv-tabrowgo').first().click();
+    await sheet.getByRole('button', { name: /^one.md /i }).click();
     await expect(sheet).toBeHidden();
     await expect.poll(() => val(page)).toBe('# One\n\naaa');
   });
 
-  test('5000 dòng: đổi tab và gõ không có tác vụ dài', async ({ page }) => {
+  test('5000 dòng: đổi tab và gõ không có tác vụ dài', { tag: '@serial' }, async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/app/');
     await ta(page).evaluate((e: HTMLTextAreaElement) => { e.value = Array.from({ length: 5000 }, (_, i) => `line ${i} lorem ipsum dolor sit amet`).join('\n'); e.dispatchEvent(new Event('input', { bubbles: true })); }); // fill() của Playwright mất hàng chục giây với văn bản lớn
@@ -294,6 +295,21 @@ test.describe('nhiều tài liệu', () => {
     await ctx.close();
   });
 
+  test('Take over vẫn giành được khoá khi cửa sổ cũ treo, không trả lời yêu cầu chuyển giao', async ({ browser }) => {
+    test.setTimeout(60000);
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const a = await ctx.newPage();
+    await a.goto('/app/'); await ta(a).fill('# Frozen'); await a.waitForTimeout(1000);
+    const b = await ctx.newPage();
+    await b.goto('/app/');
+    await expect(b.getByRole('button', { name: 'Take over' })).toBeVisible();
+    void a.evaluate(() => { const end = Date.now() + 12000; while (Date.now() < end) { /* treo luồng chính */ } }).catch(() => {});
+    await b.waitForTimeout(200);
+    await b.getByRole('button', { name: 'Take over' }).click();
+    await expect(ta(b)).toBeEditable({ timeout: 9000 });
+    await expect(ta(b)).toHaveValue('# Frozen');
+    await ctx.close();
+  });
   test('Take over: cửa sổ mới lấy đúng việc vừa gõ ở cửa sổ cũ (cả tab đang chọn lẫn tab khác); cửa sổ cũ thành chỉ đọc', async ({ browser }) => {
     const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     const a = await ctx.newPage(), b = await ctx.newPage();
@@ -376,16 +392,60 @@ test.describe('nhiều tài liệu', () => {
       await expect(tabs(page)).toHaveCount(0);
       await expect.poll(() => val(page)).toBe('# Two\n\nbbb');
     });
-    test('Rename từ menu mở ô đổi tên; phím Menu mở menu từ bàn phím', async ({ page }) => {
+    test('Close others giữ phần vừa gõ khi còn đợi đọc tab đích', async ({ page }) => {
       await three(page);
-      await tabs(page).nth(0).click({ button: 'right' });
+      await expect.poll(() => mirror(page)).toBe('# Three\n\nccc');
+      const target = await page.evaluate(() => JSON.parse(localStorage.getItem('mdprev-md-tabs')!).order[1].id as string);
+      await page.addInitScript((id) => {
+        const reads = new WeakSet<IDBTransaction>();
+        const get = IDBObjectStore.prototype.get;
+        IDBObjectStore.prototype.get = function (key) {
+          if (this.transaction.db.name === 'mdprev-md-tabs' && key === id) reads.add(this.transaction);
+          return get.call(this, key);
+        };
+        const complete = Object.getOwnPropertyDescriptor(IDBTransaction.prototype, 'oncomplete')!;
+        Object.defineProperty(IDBTransaction.prototype, 'oncomplete', {
+          ...complete,
+          set(this: IDBTransaction, fn: IDBTransaction['oncomplete']) {
+            complete.set!.call(this, !fn || !reads.has(this) ? fn : (ev: Event) => {
+              document.addEventListener('release-tab-read', () => fn.call(this, ev), { once: true });
+              const root = document.documentElement;
+              root.dataset['tabReadsHeld'] = String(Number(root.dataset['tabReadsHeld'] ?? 0) + 1);
+            });
+          },
+        });
+      }, target);
+      await page.reload();
+      await expect(tabs(page)).toHaveCount(3);
+      await expect(ta(page)).not.toHaveAttribute('readonly', '');
+      await tabs(page).nth(1).click({ button: 'right' });
+      await ctxMenu(page).getByRole('menuitem', { name: 'Close others' }).click();
+      await expect(page.locator('html')).toHaveAttribute('data-tab-reads-held', '2'); // hydrate nền và Close others
+      await expect(tabs(page)).toHaveCount(3);
+      await ta(page).press('Control+End');
+      await ta(page).pressSequentially(' latest');
+      await page.evaluate(() => document.dispatchEvent(new Event('release-tab-read')));
+      await expect(ta(page)).toHaveValue('# Two\n\nbbb');
+      await ta(page).press('Alt+Shift+T');
+      await expect(ta(page)).toHaveValue('# Three\n\nccc latest');
+    });
+    test('Rename từ menu mở ô đổi tên; phím Menu và Shift+F10 mở menu từ bàn phím', async ({ page }) => {
+      await three(page);
+      await tabs(page).filter({ hasText: /^one$/ }).click({ button: 'right' });
       await ctxMenu(page).getByRole('menuitem', { name: 'Rename' }).click();
-      await expect(page.getByRole('textbox', { name: 'Rename document' })).toBeFocused();
+      const rename = page.getByRole('textbox', { name: 'Rename document' });
+      await expect(rename).toBeFocused();
+      await expect(rename).toHaveValue('one.md');
       await page.keyboard.type('renamed.md'); await page.keyboard.press('Enter');
       await expect(page.locator('.pv-tabgo').first()).toContainText('renamed');
-      await page.locator('.pv-tabgo').nth(1).focus();
-      await page.keyboard.press('ContextMenu');
-      await expect(ctxMenu(page)).toBeVisible();
+      const two = tabs(page).filter({ hasText: /^two$/ });
+      const menu = page.getByRole('menu', { name: 'Tab two' });
+      for (const key of ['ContextMenu', 'Shift+F10']) {
+        await two.press(key);
+        await expect(menu.getByRole('menuitem', { name: 'Rename' })).toBeFocused();
+        await page.keyboard.press('Escape');
+        await expect(menu).toHaveCount(0);
+      }
     });
     test('axe sạch (sáng/tối) khi menu chuột phải đang mở', async ({ page }) => {
       await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -443,7 +503,13 @@ test.describe('nhiều tài liệu', () => {
       await page.goto(`/app/#d=${enc('# Pics\n\n![logo](https://img.example/a.gif)\n')}`);
       await page.getByRole('alertdialog', { name: 'Open shared document' }).getByRole('button', { name: 'OPEN' }).click();
       await expect(page.locator('.pv-imgnote')).toBeVisible();
-      if (w === 390) { await page.locator('.pv-tabsw').click(); await page.getByRole('dialog', { name: 'Open documents' }).getByRole('button', { name: /^Close/ }).first().click(); } // điện thoại: đóng tab khác (tab đang chọn vẫn là tài liệu chia sẻ)
+      if (w === 390) {
+        await page.getByRole('button', { name: /, Documents$/ }).click();
+        const docs = page.getByRole('dialog', { name: 'Documents' });
+        await docs.getByRole('button', { name: /^Actions for mine\.md$/i }).click();
+        await docs.getByRole('button', { name: 'Close', exact: true }).click();
+        await docs.getByRole('button', { name: 'Back to document' }).click();
+      } // tài liệu chia sẻ vẫn là tab đang chọn
       else { await tabs(page).first().click({ button: 'right' }); await page.getByRole('menu', { name: /^Tab / }).getByRole('menuitem', { name: /^Close( Alt\+W)?$/ }).click(); }
       await expect(page.locator('.pv-notices > .pv-toast')).toBeVisible();
       const boxes = await page.locator('.pv-notices > *').evaluateAll((els) => els.map((e) => { const b = e.getBoundingClientRect(); return { t: b.top, b: b.bottom, l: b.left, r: b.right }; }));

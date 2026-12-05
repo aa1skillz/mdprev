@@ -5,46 +5,50 @@ import { breadcrumbs, webPage } from '../lib/site/jsonld';
 import { url } from '../lib/url';
 
 const PATH = '/features/';
-const TITLE = 'Six free features: password links, static sites, EPUB';
-const DESC = 'Password-protected share links, a static site from a folder of notes, Style Check, authorship marks, EPUB and LaTeX export, themes. Free, no account, all in your browser.';
-const UPDATED = '2026-11-17';
+const TITLE = 'Markdown Editing, Zen and Export Features';
+const DESC = 'Write or read in Zen, present with a separate presenter window, and export Markdown as Word, EPUB, PDF, HTML, LaTeX or TextPack.';
+const UPDATED = '2026-11-28';
 ---
-<Page title={TITLE} description={DESC} path={PATH} ogImage="/og-features.png"
+<Page title={TITLE} titleFull={`${TITLE} | mdprev`} description={DESC} path={PATH} ogImage="/og-features.png"
   jsonLd={[webPage({ path: PATH, site: Astro.site, name: TITLE, description: DESC, modified: UPDATED }), breadcrumbs([{ name: 'mdprev', path: '/' }, { name: 'Features', path: PATH }], Astro.site)]}>
   <article class="art ft">
-    <span class="st-lbl">Features</span>
-    <h1>Six features, free, in your browser</h1>
-    <p class="by">Updated <time datetime={UPDATED}>17 November 2026</time>.</p>
+    <h1>Markdown editing, Zen and export features</h1>
+    <p class="pg-lead">Open a Markdown file, write with a live preview or read in a single column. Files stay in your browser, and you can install mdprev to work offline.</p>
+    <p class="by">Updated <time datetime={UPDATED}>28 November 2026</time>. <a href={url('/app/')}>Open the editor</a>.</p>
 
-    <div class="callout"><b>SHORT ANSWER</b><p>Six things that many Markdown apps keep behind a plan are free in mdprev, with no account: share links with a password, a static site from a folder of notes, Style Check, authorship marks, EPUB, LaTeX and TextPack export, and document themes. All of it runs in your browser. mdprev does not host, sync, collaborate or use AI.</p></div>
+    <nav class="pg-jumps" aria-label="On this page">
+      <a href="#zen">Zen</a><a href="#present">Present</a><a href="#export">Export</a><a href="#six">More features</a><a href="#not">Limits</a>
+    </nav>
 
-    <p>mdprev is a Markdown editor that runs in a browser tab. There is no mdprev server that stores documents, so anything that needs one (hosting, sync, live editing with others) is out of reach by design. What is left still covers a lot of what people pay for. This page lists it, and what mdprev does not do.</p>
+    <h2 id="zen">Write or read in Zen</h2>
+    <p>Use <b>Split</b> for source and live preview side by side. Switch to <b>Zen</b> for one column with <b>Write</b> and <b>Read</b> modes. In Write, use typewriter scrolling, focus by paragraph or sentence, or set a word goal. In Read, follow the outline as you scroll.</p>
 
+    <h2 id="present">Present Markdown as slides</h2>
+    <p>Choose <b>Present</b> to turn the current document into a deck. Use headings or separate slides with <code>---</code> on its own line between blank lines. Open the <b>Presenter</b> window for speaker notes, a view of the next slide and a timer.</p>
+
+    <h2 id="export">Export from your browser</h2>
+    <p>Download Markdown, standalone HTML, Word (.docx), EPUB, LaTeX or TextPack. Choose PDF with or without a table of contents, or <b>Slides PDF</b> for one slide per page. Use <b>Copy rich text</b> to paste formatted text elsewhere. <a href={url('/guides/markdown-to-pdf-word-and-slides/')}>Compare export formats</a>.</p>
+
+    <h2 id="six">Sharing, publishing and editing tools</h2>
     <FeatureFigures name="grid" class="ft-fig" />
 
-    <h2 id="six">The six features</h2>
-
-    <h3>1. Share a document with a password</h3>
+    <h3>Share a document with a password</h3>
     <p><b>Share with password…</b> in the Export menu makes a link that starts with <code>#e=</code>. The document is encrypted in your browser with AES-GCM, using a key derived from your password with PBKDF2-SHA256 and 600,000 rounds. The link carries the encrypted text; the password is not in it, and no server keeps a copy. Passwords need at least 8 characters, and the page must be served over HTTPS.</p>
     <p>You can pick an expiry of 1, 7 or 30 days. Expiry is soft: the page refuses to open the link after that date, going by the reader’s own clock, but anyone who already opened or copied the text keeps it. On the 60-line sample document the encrypted part of the link is 1,164 characters, against 1,066 for the same document shared without a password. <a href={url('/guides/share-a-markdown-document-with-a-password/')}>How password links work, step by step</a>.</p>
 
-    <h3>2. Publish a folder of notes as a website</h3>
+    <h3>Publish a folder of notes as a website</h3>
     <p><b>Open folder as vault…</b> or <b>Open zip as vault…</b> (in the Open menu) reads a folder of Markdown notes linked with <code>[[wikilinks]]</code> (<code>[[name]]</code>, <code>[[name|alias]]</code>, <code>[[name#heading]]</code>). <b>Export site…</b> then builds a zip: one page per note, an index, backlinks under every page and a preview card when you point at a link. Broken links are listed before you export. The folder opens straight from disk, or you upload it to any static host. A 50-note test vault gave 50 pages. <a href={url('/guides/publish-a-markdown-vault-as-a-static-site/')}>The full walk-through, with its limits</a>.</p>
 
-    <h3>3. Style Check and writing stats</h3>
+    <h3>Style Check and writing stats</h3>
     <p>The <b>Checks</b> tab of the Inspector suggests edits in English: wordy phrases, passive voice, long sentences and the same word repeated close together. It skips code, front matter and tables. The same tab counts words and sentences, reading time and average sentence length. There is no readability score. Words written per day and a streak (days with at least 50 words) are kept in this browser.</p>
 
-    <h3>4. Authorship marks</h3>
+    <h3>Authorship marks</h3>
     <p><b>View options → Authorship marks</b> highlights text that was pasted or dropped in, as opposed to typed. It is off by default. The record stays in this browser and is never written into the file; you can export it as JSON from the Checks tab. It is approximate and self-reported, not evidence of who wrote what.</p>
 
-    <h3>5. More export formats</h3>
-    <p>Besides PDF, Word, HTML and slides, <b>Export</b> now writes <b>EPUB</b> (an e-book with your pasted images inside), <b>LaTeX</b> (a .tex file for XeLaTeX; what it cannot convert is listed when you download) and <b>TextPack</b> (Markdown and images in one file, which mdprev opens again). See <a href={url('/guides/markdown-to-pdf-word-and-slides/')}>every export format compared</a>.</p>
-
-    <h3>6. Document themes</h3>
+    <h3>Document themes</h3>
     <p><b>View options → Theme…</b> sets the colours, font, text size and page width of the rendered document: Default, Sepia, Newsprint, Slate, Night, or your own. The theme applies to the preview, printing and HTML export, and travels inside share links. Custom CSS is also allowed, but it stays on this device and never goes into a link. Saved themes and your own templates have no limit.</p>
 
-    <h2 id="not">What mdprev does not do</h2>
-    <p>Most of these follow from having no server to keep your files on.</p>
+    <h2 id="not">Local storage and service limits</h2>
     <ul>
       <li><b>No hosting.</b> The site export is a zip. You upload it to GitHub Pages, Cloudflare Pages or any static host yourself.</li>
       <li><b>No custom-domain hosting.</b> Point your own domain at your own host; mdprev is not in that chain.</li>
@@ -60,8 +64,5 @@ const UPDATED = '2026-11-17';
 <style>
   .ft h3 { font: 600 22px/1.3 'Newsreader', serif; color: var(--ink); margin: 30px 0 8px; }
   .ft :global(.ft-fig) { max-width: 360px; margin: 6px 0 8px; }
-  .ft .st-table td { vertical-align: top; }
-  .ft .st-table .n { text-align: left; white-space: normal; }
-  .ft .st-table .nm a { color: var(--ink); }
   .ft-go { margin-top: 30px; }
 </style>

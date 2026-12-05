@@ -24,7 +24,7 @@ test.describe('cụm trái của header', () => {
     await expect(bar(page).locator('.appbar-ins > summary')).toHaveAttribute('title', /Inspect a skill/);
     const menu = bar(page).getByRole('button', { name: 'Open menu' });
     await expect(menu).toBeVisible();
-    await expect(menu).toHaveAttribute('aria-haspopup', 'true');
+    await expect(menu).toHaveAttribute('aria-haspopup', 'dialog');
     await menu.click();
     const dd = page.locator('.pv-menu-open');
     await expect(dd).toBeVisible();
@@ -133,7 +133,7 @@ test('nút Copy của khối code là icon, chép xong có data-done rồi tắt
 });
 
 test.describe('thanh định dạng', () => {
-  test('Undo / Redo cố định: undo làm chữ mất, redo đưa về', async ({ page }) => {
+  test('Undo / Redo cố định: undo làm chữ mất, redo đưa về', { tag: '@serial' }, async ({ page }) => {
     await open(page, 'x');
     await expect(page.locator('.pv-tools .pv-fixed')).toBeVisible();
     await atEnd(page);

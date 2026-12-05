@@ -15,14 +15,17 @@ test.describe('khách mới', () => {
     await context.addInitScript(() => { try { if (!sessionStorage.getItem('wc-init')) { sessionStorage.setItem('wc-init', '1'); localStorage.removeItem('mdprev-md'); localStorage.removeItem('mdprev-welcomed'); } } catch { /* bỏ qua */ } });
   });
 
-  test('/: khung tĩnh có thẻ chào với ba nút thật, không có tiêu đề thật nào ngoài h1 của trang, không bài mẫu dựng sẵn', async ({ page }) => {
+  test('/: tờ giấy có các lối vào, một h1 và chưa nạp bài mẫu hay editor', async ({ page }) => {
     await page.goto('/');
     await expect(facadeCard(page)).toBeVisible();
-    for (const n of ['Start writing', 'Open file']) await expect(facadeCard(page).getByRole('button', { name: n })).toBeVisible();
+    await expect(facadeCard(page).locator('.wc-title')).toHaveText('Write in Markdown. See it take shape.', { useInnerText: true });
+    for (const name of [/Start writing$/, 'Open a file…', 'Try a sample']) {
+      await expect(facadeCard(page).getByRole('button', { name })).toBeVisible();
+    }
     await expect(facadeCard(page).getByRole('link', { name: 'Inspect a skill' })).toHaveAttribute('href', /\/app\/inspect\/$/);
     await expect(facadeCard(page).locator('h1, h2, h3, h4, h5, h6')).toHaveCount(0);
-    await expect(page.locator('.studio-facade')).not.toContainText('Better meetings');
-    expect(await page.locator('h1').count()).toBe(1);
+    await expect(ta(page)).toHaveCount(0);
+    await expect(page.locator('h1')).toHaveCount(1);
   });
 
   test('/: gõ một phím in được khi editor chưa nạp: editor nạp, chữ đó nằm trong ô soạn, thẻ tắt, cờ được đặt', async ({ page }) => {
@@ -37,7 +40,7 @@ test.describe('khách mới', () => {
 
   test('/: Enter trên "Start writing" nạp editor, tắt thẻ và nhận con trỏ; Tab tới nút không tự nạp (nút còn đó cho Enter)', async ({ page }) => {
     await page.goto('/');
-    const go = facadeCard(page).getByRole('button', { name: 'Start writing' });
+    const go = facadeCard(page).getByRole('button', { name: /Start writing$/ });
     await go.focus();
     await page.waitForTimeout(500);
     await expect(page.locator('.pv')).toHaveCount(0); // chưa nạp
@@ -46,16 +49,16 @@ test.describe('khách mới', () => {
     await expect(card(page)).toHaveCount(0);
   });
 
-  test('/: "Open file" nạp editor rồi mở menu Open (không dựa vào cử chỉ người dùng đã nguội)', async ({ page }) => {
+  test('/: "Open a file…" nạp editor rồi mở menu Open', async ({ page }) => {
     await page.goto('/');
-    await facadeCard(page).getByRole('button', { name: 'Open file' }).click();
+    await facadeCard(page).getByRole('button', { name: 'Open a file…' }).click();
     await expect(page.getByRole('button', { name: 'Open…' })).toBeVisible({ timeout: 10_000 });
     await expect(card(page)).toHaveCount(0);
   });
 
-  test('/: "or try a sample" nạp bài mẫu có thanh SAMPLE; sửa một chữ thì thanh biến mất', async ({ page }) => {
+  test('/: "Try a sample" nạp bài mẫu có thanh SAMPLE; sửa một chữ thì thanh biến mất', async ({ page }) => {
     await page.goto('/');
-    await facadeCard(page).getByRole('button', { name: 'or try a sample' }).click();
+    await facadeCard(page).getByRole('button', { name: 'Try a sample' }).click();
     await expect(ta(page)).toHaveValue(/Better meetings/, { timeout: 10_000 });
     await expect(card(page)).toHaveCount(0);
     const bar = page.getByRole('note').filter({ hasText: 'SAMPLE' });
@@ -100,22 +103,22 @@ test.describe('khách mới', () => {
     await expect(page.locator('.pv-empty')).toBeVisible();
   });
 
-  test('chuyển động: có chuột thì thẻ trượt nhẹ theo con trỏ; yêu cầu giảm chuyển động thì đứng yên', async ({ page, browser }) => {
+  test('/app/: dòng viết và minh hoạ đứng yên khi rê chuột ở cả hai chế độ reduced-motion', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/app/');
     await ready(page);
-    await page.mouse.move(60, 400);
-    await page.waitForTimeout(500);
-    const moved = await page.locator('.pv .wc-card').evaluate((e) => getComputedStyle(e).transform);
-    expect(moved).not.toBe('none');
-    const ctx = await browser.newContext({ reducedMotion: 'reduce' });
-    const p2 = await ctx.newPage();
-    await p2.addInitScript(() => { try { localStorage.removeItem('mdprev-md'); localStorage.removeItem('mdprev-welcomed'); } catch { /* bỏ qua */ } });
-    await p2.goto('/app/');
-    await ready(p2);
-    await p2.mouse.move(60, 400);
-    await p2.waitForTimeout(500);
-    expect(await p2.locator('.pv .wc-card').evaluate((e) => getComputedStyle(e).transform)).toBe('none');
-    await ctx.close();
+    for (const reducedMotion of ['no-preference', 'reduce'] as const) {
+      await page.emulateMedia({ reducedMotion });
+      const items = card(page).locator('.wc-title, .wc-proof');
+      await expect(items).toHaveCount(2);
+      await page.mouse.move(60, 400);
+      const positions = () => items.evaluateAll((els) => els.map((el) => el.getBoundingClientRect().toJSON()));
+      const before = await positions();
+      await page.mouse.move(1360, 500);
+      await page.waitForTimeout(300);
+      expect(await positions()).toEqual(before);
+      expect(await items.evaluateAll((els) => els.flatMap((el) => el.getAnimations({ subtree: true })))).toEqual([]);
+    }
   });
 });
 
@@ -125,14 +128,23 @@ test.describe('điện thoại', () => {
     await context.addInitScript(() => { try { localStorage.removeItem('mdprev-md'); localStorage.removeItem('mdprev-welcomed'); } catch { /* bỏ qua */ } });
   });
 
-  test('/app/: thẻ gọn (không cảnh nền), không tràn ngang; "Start writing" đưa vào Edit và tắt thẻ', async ({ page }) => {
+  test('/app/: bốn nút có hitbox 50px và Start writing mở Edit', async ({ page }) => {
     await page.goto('/app/');
     await ready(page);
     await expect(card(page)).toBeVisible();
-    await expect(page.locator('.pv .wc-art')).toBeHidden();
-    await expect(page.locator('.pv .wc-pts')).toBeHidden();
+    await expect(card(page).locator('.wc-proof')).toBeHidden();
+    const title = (await card(page).locator('.wc-title').boundingBox())!;
+    const actions = (await card(page).locator('.wc-btns').boundingBox())!;
+    expect(actions.y).toBeGreaterThan(title.y + title.height);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
-    await card(page).getByRole('button', { name: 'Start writing' }).tap();
+    const entry = card(page);
+    for (const name of ['Start writing', 'Open a file…', 'Paste', 'Try a sample']) {
+      const action = entry.getByRole('button', { name, exact: true });
+      const box = (await action.boundingBox())!;
+      expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(50);
+    }
+    await entry.getByRole('button', { name: 'Start writing', exact: true }).tap();
+    await expect(ta(page)).toBeFocused();
     await expect(card(page)).toHaveCount(0);
     await expect(page.locator('.pv')).toHaveAttribute('data-sview', 'src');
   });

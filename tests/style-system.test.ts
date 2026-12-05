@@ -38,7 +38,7 @@ const ROLE_TOKENS = [
   'err', 'err-bg', 'warn', 'warn-bg', 'ok', 'ok-bg', 'scrim',
   'code-bg', 'code-fg', 'code-line', 'code-label', 'code-btn', 'code-hover', 'shadow-hard',
 ];
-const REMOVED = ['post-orange', 'post-green', 'post-blue', 'accent-ink', 'strong', 'mute', 'rail', 'rail2', 'zcard', 'hl-blue', 'hl-green'];
+const REMOVED = ['post-orange', 'post-green', 'post-blue', 'accent-ink', 'brand-fold', 'strong', 'mute', 'rail', 'rail2', 'zcard', 'hl-blue', 'hl-green'];
 const has = (css: string, name: string) => new RegExp(`--${name}\\s*:`).test(css);
 
 describe('tokens', () => {
@@ -53,9 +53,11 @@ describe('tokens', () => {
     }
   });
 
-  it('accent xanh mực (hue 255)', () => {
-    expect(tokens).toContain('--accent:oklch(0.47 0.13 255)');
-    expect(tokens).toContain('--accent:oklch(0.76 0.11 255)');
+  it('accent mực mận và token nhận diện theo thiết kế', () => {
+    expect(light).toContain('--accent:oklch(0.43 0.102 306)');
+    expect(dark).toContain('--accent:oklch(0.78 0.086 305)');
+    expect(light).toContain('--brand-wordmark:var(--ink)');
+    expect(light).toContain('--selection-bg:color-mix(in oklab, var(--accent) 22%, var(--bg))');
   });
 
   it('color-scheme theo theme để điều khiển gốc đúng màu', () => {
@@ -89,6 +91,8 @@ describe('export HTML đứng riêng', () => {
     const missing = [...new Set(used)].filter((v) => !VARS.includes(v));
     expect(missing).toEqual([]);
     expect(VARS.filter((v) => REMOVED.includes(v))).toEqual([]);
+    const uiOnly = ['brand-wordmark', 'accent-bg', 'on-accent', 'selection-bg'];
+    expect(VARS.filter((v) => uiOnly.includes(v))).toEqual([]);
   });
 });
 

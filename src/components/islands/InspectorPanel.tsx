@@ -1,16 +1,21 @@
 import type * as preact from 'preact';
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { styleCheck, writingStats, type StyleIssue, type WritingStats } from '../../lib/studio/style-check';
 import { readLog, streak, dayKey } from '../../lib/studio/writing-log';
 import type { SkillReport } from '../../lib/skills/types';
 import { verdictFor } from '../../lib/skills/report';
+import { Icon } from './icons';
+import { usePhoneSheet } from './usePhoneSheet';
 /** Panel Inspector bên phải của editor: các tab dùng lại dữ liệu và hàm của MarkdownStudio (không có logic riêng). Chỉ được dựng khi mở. */
-export type InspectorTab = 'outline' | 'props' | 'checks' | 'history' | 'overview' | 'findings';
+export type InspectorTab = 'outline' | 'props' | 'checks' | 'history' | 'notes' | 'overview' | 'findings';
 /** `skill`: đang sửa một bản sao skill, tab là Overview · Findings · Outline (spec Quiet Pro). */
 export type InspectorMode = 'doc' | 'skill';
 export interface InspectorIssue { line: number; message: string }
 
 export interface InspectorPanelProps {
+  onClose?: (() => void) | undefined;
+  phone?: boolean;
+  opener?: HTMLElement;
   mode?: InspectorMode;
   /** Báo cáo của skill đang sửa (mode `skill`); undefined khi đang quét, null khi bản sao không có SKILL.md. */
   report?: SkillReport | null | undefined;
@@ -31,6 +36,8 @@ export interface InspectorPanelProps {
   onFixTrailing?: () => void;
   /** Dựng nội dung tab History (StudioHistory nhúng); chỉ được gọi khi tab được chọn. */
   renderHistory?: () => preact.ComponentChildren;
+  /** Dựng tab Notes (highlight và ghi chú của bản xem, islands/ReadNotes.tsx nạp lười); chỉ được gọi khi tab được chọn. */
+  renderNotes?: () => preact.ComponentChildren;
   /** Văn bản (đã debounce) cho Style Check và thống kê viết; chỉ tính khi tab Checks mở. */
   src?: string;
   /** Word goal của Zen (0 = tắt). */
@@ -62,6 +69,7 @@ const DOC_TABS: { id: InspectorTab; label: string }[] = [
   { id: 'props', label: 'Properties' },
   { id: 'checks', label: 'Checks' },
   { id: 'history', label: 'History' },
+  { id: 'notes', label: 'Notes' },
 ];
 const SKILL_TABS: { id: InspectorTab; label: string }[] = [
   { id: 'overview', label: 'Overview' },
@@ -71,17 +79,25 @@ const SKILL_TABS: { id: InspectorTab; label: string }[] = [
 ];
 const tokensOf = (n: number): string => `~${n >= 10000 ? Math.round(n / 1000) + 'k' : n >= 1000 ? (n / 1000).toFixed(1) + 'k' : n}`;
 
-export default function InspectorPanel({ mode = 'doc', report, focusLine = null, onFix, onEditProp, onOpenFinding, tab, onTab, renderOutline, fmRows = [], issues = [], onGoto, trailing = 0, onFixTrailing, renderHistory, src = '', goal = 0, auth, onAuthExport, onAuthClear }: InspectorPanelProps) {
-  const TABS = mode === 'skill' ? SKILL_TABS : DOC_TABS;
-  const active = TABS.some((t) => t.id === tab) ? tab : TABS[0]!.id;
+export default function InspectorPanel({ mode = 'doc', report, focusLine = null, onFix, onEditProp, onOpenFinding, tab, onTab, onClose, phone, opener, renderOutline, fmRows = [], issues = [], onGoto, trailing = 0, onFixTrailing, renderHistory, renderNotes, src = '', goal = 0, auth, onAuthExport, onAuthClear }: InspectorPanelProps) {
+  const box = useRef<HTMLDialogElement>(null);
+  const sheet = usePhoneSheet(box, !!phone && 'inspector', onClose, opener);
+  const Pane = phone ? 'dialog' : 'aside';
+  const compactSkill = phone && mode === 'skill';
+  const TABS = mode === 'skill' ? (compactSkill ? SKILL_TABS.slice(0, 3) : SKILL_TABS) : DOC_TABS;
+  const active = compactSkill && tab === 'checks' ? 'findings' : TABS.some((t) => t.id === tab) ? tab : TABS[0]!.id;
   const ids = TABS.map((t) => t.id);
   const nFind = report?.findings.length ?? 0;
-  const style = useStyle(src, active === 'checks');
+  const [checksOpen, setChecksOpen] = useState(tab === 'checks');
+  const style = useStyle(src, active === 'checks' || (active === 'findings' && !!compactSkill && checksOpen));
   useEffect(() => {
-    if (!focusLine || active !== 'checks') return;
+    if (compactSkill && tab === 'checks') setChecksOpen(true);
+  }, [compactSkill, tab, focusLine]);
+  useEffect(() => {
+    if (!focusLine || (active !== 'checks' && !(compactSkill && tab === 'checks' && checksOpen))) return;
     const b = document.querySelector<HTMLElement>(`.pv-insp-issue[data-line="${focusLine.line}"]`);
     if (b) { b.focus(); b.scrollIntoView({ block: 'nearest' }); }
-  }, [focusLine, active]);
+  }, [focusLine, active, compactSkill, tab, checksOpen]);
   // Mũi tên trái/phải, Home và End chuyển tab (mẫu tab của WAI-ARIA, kích hoạt ngay khi focus).
   const onKey = (ev: KeyboardEvent) => {
     const i = ids.indexOf(active);
@@ -95,8 +111,21 @@ export default function InspectorPanel({ mode = 'doc', report, focusLine = null,
     onTab(ids[n]!);
     requestAnimationFrame(() => document.getElementById(`pv-insp-tab-${ids[n]}`)?.focus());
   };
+  const checks = () => <>
+    {issues.length === 0
+      ? <p class="pv-insp-empty"><span class="pv-ok" aria-hidden="true">✓</span> No issues</p>
+      : <ul class="pv-insp-list">{issues.map((it, i) => (
+          <li key={i}><button type="button" class="pv-insp-issue" data-line={it.line} aria-label={`Line ${it.line}: ${it.message}`} onClick={() => onGoto?.(it.line)}><span class="pv-warn" aria-hidden="true">!</span> <span class="pv-insp-ln">L{it.line}</span> {it.message}</button></li>
+        ))}</ul>}
+    {trailing > 0 && <button type="button" class="pv-insp-fix" onClick={() => onFixTrailing?.()}>Fix {trailing} trailing</button>}
+    {style && <StyleSection r={style} goal={goal} onGoto={onGoto} />}
+    {auth && <AuthSection a={auth} onExport={onAuthExport} onClear={onAuthClear} />}
+  </>;
   return (
-    <aside class="pv-insp" aria-label="Inspector" data-focus-hide>
+    <Pane class="pv-insp" aria-label={phone ? undefined : 'Inspector'} data-focus-hide data-cover={onClose && !phone ? '' : undefined}
+      {...(phone ? { ref: box, 'aria-modal': 'true', 'aria-labelledby': 'phone-inspector-title', ...sheet.attrs } as const : {})}>
+      {onClose && <div class="pv-insp-head">{phone ? <h2 id="phone-inspector-title">Inspector</h2> : <span>Inspector</span>}
+        <button type="button" class="pv-btn pv-ic" autoFocus={phone} aria-label="Close Inspector" onClick={phone ? sheet.close : onClose}><Icon n="x" /></button></div>}
       <div class="pv-insp-tabs" role="tablist" aria-label="Inspector sections" onKeyDown={onKey}>
         {TABS.map((t) => (
           <button key={t.id} type="button" role="tab" id={`pv-insp-tab-${t.id}`} aria-selected={active === t.id} aria-controls="pv-insp-panel" tabIndex={active === t.id ? 0 : -1} onClick={() => onTab(t.id)}>
@@ -139,20 +168,16 @@ export default function InspectorPanel({ mode = 'doc', report, focusLine = null,
           ? <p class="pv-insp-empty">No front matter.</p>
           : <table class="pv-insp-props" aria-label="Front matter"><tbody>{fmRows.map(([k, v]) => <tr key={k}><th scope="row">{k}</th><td>{onEditProp && !v.startsWith('{') ? <form onSubmit={(ev) => { ev.preventDefault(); (ev.currentTarget.elements[0] as HTMLInputElement).blur(); }}><input class="pv-insp-in" defaultValue={v} aria-label={k} onBlur={(ev) => { const x = (ev.currentTarget as HTMLInputElement).value; if (x !== v) onEditProp(k, x); }} /></form> : <span title={v}>{v}</span>}</td></tr>)}</tbody></table>)}
         {active === 'history' && renderHistory?.()}
-        {active === 'checks' && (
-          <>
-            {issues.length === 0
-              ? <p class="pv-insp-empty"><span class="pv-ok" aria-hidden="true">✓</span> No issues</p>
-              : <ul class="pv-insp-list">{issues.map((it, i) => (
-                  <li key={i}><button type="button" class="pv-insp-issue" data-line={it.line} aria-label={`Line ${it.line}: ${it.message}`} onClick={() => onGoto?.(it.line)}><span class="pv-warn" aria-hidden="true">!</span> <span class="pv-insp-ln">L{it.line}</span> {it.message}</button></li>
-                ))}</ul>}
-            {trailing > 0 && <button type="button" class="pv-insp-fix" onClick={() => onFixTrailing?.()}>Fix {trailing} trailing</button>}
-            {style && <StyleSection r={style} goal={goal} onGoto={onGoto} />}
-            {auth && <AuthSection a={auth} onExport={onAuthExport} onClear={onAuthClear} />}
-          </>
+        {active === 'notes' && renderNotes?.()}
+        {active === 'checks' && checks()}
+        {active === 'findings' && compactSkill && (
+          <details open={checksOpen} onToggle={(ev) => setChecksOpen(ev.currentTarget.open)}>
+            <summary class="pv-insp-fix">Document checks</summary>
+            {checksOpen && checks()}
+          </details>
         )}
       </div>
-    </aside>
+    </Pane>
   );
 }
 

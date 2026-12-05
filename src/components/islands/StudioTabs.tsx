@@ -30,7 +30,7 @@ export function StudioTabs({ items, activeId, canAdd, onSwitch, onClose, onAdd, 
   const [q, setQ] = useState('');
   const [font, setFont] = useState('');
   const measure = useRef<CanvasRenderingContext2D | null>(null);
-  const [ren, setRen] = useState<string | null>(null);
+  const [ren, setRen] = useState<TabItem | null>(null);
   const [ctx, setCtx] = useState<{ id: string; x: number; y: number } | null>(null); // menu chuột phải (hoặc phím Menu / Shift+F10)
   useLayoutEffect(() => { // chỗ trống = tới mép trái nhóm chế độ (Edit/Split/Read) khi nó nằm đè theo đường chia, không thì cả bề rộng của ô
     const el = box.current; if (!el) return;
@@ -50,7 +50,7 @@ export function StudioTabs({ items, activeId, canAdd, onSwitch, onClose, onAdd, 
     const read = () => { const g = box.current?.querySelector('.pv-tabnm'); if (g) { const c = getComputedStyle(g); setFont(`${c.fontWeight} ${c.fontSize} ${c.fontFamily}`); } };
     read(); void document.fonts?.ready.then(read);
   }, [items.length]);
-  useEffect(() => { // menu "+N", menu chuột phải và bảng điện thoại đóng khi bấm ra ngoài hoặc Esc
+  useLayoutEffect(() => { // gắn ngay khi menu hoặc bảng điện thoại xuất hiện để bắt cả lần bấm Esc kế tiếp
     if (!more && !sheet && !ctx) return;
     const off = (ev: Event) => { if (!(ev.target as HTMLElement).closest?.('.pv-tabmore, .pv-tabsheet, .pv-tabsw, .pv-tabctx')) { setMore(false); setSheet(false); setCtx(null); } };
     const esc = (ev: KeyboardEvent) => { if (ev.key === 'Escape') { setMore(false); setSheet(false); setCtx(null); } };
@@ -77,7 +77,14 @@ export function StudioTabs({ items, activeId, canAdd, onSwitch, onClose, onAdd, 
   const filtered = hidden.filter((t) => !q || t.label.toLowerCase().includes(q.toLowerCase()));
   const cur = items.find((t) => t.id === activeId);
 
-  const onKey = (ev: KeyboardEvent, i: number) => {
+  const openContext = (id: string, x: number, y: number) => { setMore(false); setCtx({ id, x, y }); };
+  const onKey = (ev: KeyboardEvent, i: number, id: string) => {
+    if (ev.key === 'ContextMenu' || (ev.shiftKey && ev.key === 'F10')) {
+      ev.preventDefault();
+      const r = (ev.currentTarget as HTMLElement).getBoundingClientRect();
+      openContext(id, r.left, r.bottom);
+      return;
+    }
     if (ev.key !== 'ArrowLeft' && ev.key !== 'ArrowRight' && ev.key !== 'Home' && ev.key !== 'End') return;
     ev.preventDefault();
     const next = ev.key === 'Home' ? 0 : ev.key === 'End' ? shown.length - 1 : (i + (ev.key === 'ArrowRight' ? 1 : -1) + shown.length) % shown.length;
@@ -99,13 +106,13 @@ export function StudioTabs({ items, activeId, canAdd, onSwitch, onClose, onAdd, 
     <div class="pv-tabs" ref={box} style={{ maxWidth: room }}>
       <div class="pv-tablist" role="group" aria-label="Open documents">
         {shown.map((t, i) => (
-          <div key={t.id} class="pv-tab" style={{ width: tabW }} data-active={t.id === activeId ? '1' : undefined} onAuxClick={(ev) => { if (ev.button === 1) { ev.preventDefault(); onClose(t.id); } }} onContextMenu={(ev) => { ev.preventDefault(); setMore(false); setCtx({ id: t.id, x: ev.clientX, y: ev.clientY }); }}>
-            {ren === t.id
-              ? <input class="pv-tabren" aria-label="Rename document" value={t.full || t.label} spellcheck={false} ref={(el) => { if (el && document.activeElement !== el) { el.focus(); el.select(); } }}
+          <div key={t.id} class="pv-tab" style={{ width: tabW }} data-active={t.id === activeId ? '1' : undefined} onAuxClick={(ev) => { if (ev.button === 1) { ev.preventDefault(); onClose(t.id); } }} onContextMenu={(ev) => { ev.preventDefault(); openContext(t.id, ev.clientX, ev.clientY); }}>
+            {ren?.id === t.id
+              ? <input class="pv-tabren" aria-label="Rename document" defaultValue={ren.full || ren.label} spellcheck={false} ref={(el) => { if (el && document.activeElement !== el) { el.focus(); el.select(); } }}
                   onKeyDown={(ev) => { if (ev.isComposing) return; if (ev.key === 'Enter') commit(t.id, (ev.target as HTMLInputElement).value); else if (ev.key === 'Escape') { ev.stopPropagation(); setRen(null); } }}
                   onBlur={(ev) => commit(t.id, (ev.target as HTMLInputElement).value)} />
               : <button type="button" class="pv-tabgo" aria-current={t.id === activeId ? 'true' : undefined} tabIndex={t.id === activeId ? 0 : -1} title={(t.full || t.label) + (t.changed ? ' · changed since the file was saved' : '') + (items.indexOf(t) < 9 ? ` · Alt+${items.indexOf(t) + 1}` : '')}
-                  onClick={() => onSwitch(t.id)} onDblClick={() => { onSwitch(t.id); setRen(t.id); }} onKeyDown={(ev) => onKey(ev, i)}>
+                  onClick={() => onSwitch(t.id)} onDblClick={() => { onSwitch(t.id); setRen(t); }} onKeyDown={(ev) => onKey(ev, i, t.id)}>
                   <span class="pv-tabnm">{text(t)}</span>{t.changed && <span class="pv-tabdot" role="img" aria-label="Unsaved changes" />}
                 </button>}
             <button type="button" class="pv-tabx" aria-label={`Close ${t.label}`} title="Close (Alt+W)" tabIndex={t.id === activeId ? 0 : -1} onClick={() => onClose(t.id)}><Icon n="x" s={12} /></button>
@@ -160,7 +167,7 @@ export function StudioTabs({ items, activeId, canAdd, onSwitch, onClose, onAdd, 
         };
         return tab ? (
           <div class="pv-menu pv-tabctx" role="menu" aria-label={`Tab ${tab.label}`} style={{ left: Math.max(8, Math.min(ctx.x, window.innerWidth - 236)), top: ctx.y }} onKeyDown={onKey}>
-            <button type="button" role="menuitem" ref={(el) => el?.focus()} onClick={run(() => { onSwitch(ctx.id); setRen(ctx.id); })}>Rename</button>
+            <button type="button" role="menuitem" ref={(el) => el?.focus()} onClick={run(() => { onSwitch(ctx.id); setRen(tab); })}>Rename</button>
             <button type="button" role="menuitem" onClick={run(() => onDuplicate(ctx.id))}>Duplicate</button>
             <hr />
             <button type="button" role="menuitem" onClick={run(() => onClose(ctx.id))}>Close<span>Alt+W</span></button>

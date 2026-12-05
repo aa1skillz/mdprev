@@ -10,6 +10,7 @@ import remarkGfm from 'remark-gfm';
 import { SKIP, visit } from 'unist-util-visit';
 import type { Parent, Paragraph, Root, RootContent } from 'mdast';
 import { idMaker, plainHeading } from '../studio/slug';
+import { decodeFragment } from '../studio/fragment';
 import { WIKI_RE_SRC, buildResolver, isFileTarget, parseWikiInner } from './wikilink';
 import { blockOf, embedSize, headText, isImagePath, sectionOf } from './embed';
 
@@ -48,8 +49,11 @@ const titleOf = (path: string) => baseOf(path).replace(/\.(md|markdown)$/i, '');
 /** id của heading `h` trong `body`, cấp như bản xem (idMaker theo thứ tự xuất hiện). */
 function headingId(body: string, h: string): string {
   const want = plainHeading(h).toLowerCase();
+  const decoded = decodeFragment(h);
+  const decodedText = plainHeading(decoded).toLowerCase();
   const next = idMaker();
   let fence = '';
+  let fallback = '';
   for (const raw of body.split(/\r?\n/)) {
     const f = /^\s{0,3}(`{3,}|~{3,})/.exec(raw);
     if (fence) { if (f && (f[1] ?? '')[0] === fence[0] && (f[1] ?? '').length >= fence.length) fence = ''; continue; }
@@ -59,8 +63,9 @@ function headingId(body: string, h: string): string {
     const text = plainHeading(headText(m[1] ?? ''));
     const id = next(text);
     if (text.toLowerCase() === want || id === h) return id;
+    if (!fallback && decoded !== h && (text.toLowerCase() === decodedText || id === decoded)) fallback = id;
   }
-  return '';
+  return fallback;
 }
 
 const sub = unified().use(remarkParse).use(remarkGfm);

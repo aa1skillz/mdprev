@@ -34,6 +34,8 @@ export function diffLines(a: string[], b: string[]): LineDiff {
 /** Myers O(ND): dãy thao tác 0 = giữ, -1 = xoá dòng của A, 1 = thêm dòng của B. Null nếu quá nhiều khác biệt (> 1500) thì thôi không so chi tiết. */
 export function myers(a: string[], b: string[]): number[] | null {
   const n = a.length, m = b.length, max = Math.min(n + m, 1500);
+  // Mỗi phép thêm/xoá chỉ đổi độ dài một dòng.
+  if (Math.abs(n - m) > max) return null;
   const off = max + 1;
   const v = new Int32Array(2 * max + 3);
   const trace: Int32Array[] = [];

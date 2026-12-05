@@ -42,7 +42,7 @@ test.describe('Style Check trong tab Checks', () => {
     await expect.poll(() => page.evaluate(() => Object.values(JSON.parse(localStorage.getItem('mdprev-writing-log') ?? '{}') as Record<string, number>)[0] ?? 0)).toBe(3);
   });
 
-  test('tài liệu 3000 dòng, Checks mở: gõ không chậm', async ({ page }) => {
+  test('tài liệu 3000 dòng, Checks mở: gõ không chậm', { tag: '@serial' }, async ({ page }) => {
     test.setTimeout(90_000);
     const para = 'The report was written in order to explain why the result looked very odd to the team, and it was basically fine.';
     const md = '# Long\n\n' + Array.from({ length: 3000 }, (_, i) => (i % 3 === 2 ? '' : `${para} Line ${i}.`)).join('\n') + '\n';

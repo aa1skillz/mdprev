@@ -5,7 +5,11 @@
   import { emit, type BusType } from '../lib/bus';
   import { isDark, setDark } from '../lib/prefs';
   // giữ lời nhắc cài app của trình duyệt (Chromium) để lệnh "Install mdprev as an app" trong palette dùng lại
-  window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); (window as unknown as { __mdInstall?: unknown }).__mdInstall = e; });
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    window.__mdInstall ??= e as NonNullable<Window['__mdInstall']>;
+  });
+  window.addEventListener('appinstalled', () => { delete window.__mdInstall; });
   document.querySelectorAll<HTMLButtonElement>('.appbar [data-bus]').forEach((b) => b.addEventListener('click', () => emit(b.dataset['bus'] as BusType)));
   // Nút theme tự đổi (không qua bus) để chạy cả ở /app/inspect/, nơi không nạp Shell.
   document.querySelectorAll<HTMLButtonElement>('.appbar [data-theme-toggle]').forEach((b) => b.addEventListener('click', () => setDark(!isDark())));
@@ -20,7 +24,13 @@
   document.querySelector<HTMLAnchorElement>('[data-skip-editor]')?.addEventListener('click', (ev) => {
     ev.preventDefault();
     const box = document.querySelector<HTMLElement>('.ed-ta');
-    if (box) box.focus(); else document.querySelector<HTMLElement>('.wc-go')?.click();
+    if (box) {
+      if (!matchMedia('(max-width: 640px)').matches || box.getClientRects().length) box.focus();
+      else {
+        document.querySelector<HTMLElement>('.pv-mobile-mode[aria-label="Edit"], .pv-seg [aria-label="Edit"]')?.click();
+        requestAnimationFrame(() => box.focus({ preventScroll: true }));
+      }
+    } else document.querySelector<HTMLElement>('.wc-go')?.click();
   });
   // Inspect a skill: ô nhập mở ngay trên header (details gốc, chạy được cả khi không có JS); mở thì focus ô nhập, Esc hoặc bấm ra ngoài thì đóng và trả focus
   const ins = document.getElementById('appbar-ins') as HTMLDetailsElement | null;

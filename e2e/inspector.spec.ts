@@ -10,7 +10,7 @@ const open = async (page: Page, w = 1440, h = 900, doc = DOC) => {
   await ready(page);
   await expect(page.locator('.pv')).toBeVisible();
 };
-const panel = (p: Page) => p.getByRole('complementary', { name: 'Inspector' });
+const panel = (p: Page) => p.getByRole((p.viewportSize()?.width ?? 900) <= 640 ? 'dialog' : 'complementary', { name: 'Inspector' });
 type Box = { x: number; y: number; width: number; height: number };
 const rectOf = async (l: Locator): Promise<Box> => (await l.boundingBox())!;
 const mid = (b: Box) => b.x + b.width / 2;
@@ -138,7 +138,7 @@ test.describe('khung inspector', () => {
       await ctx.addInitScript(() => { try { localStorage.setItem('mdprev-insp', '1'); } catch { /* bỏ qua */ } });
       const page = await ctx.newPage();
       await open(page, w, 844);
-      await expect(inspectorToggle(page)).toBeVisible();
+      await expect(w <= 640 ? page.locator('.pv-outline-go') : inspectorToggle(page)).toBeVisible();
       await expect(panel(page)).toBeVisible();
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
       await ctx.close();
@@ -199,7 +199,7 @@ test.describe('tab Properties và Checks', () => {
     await expect(panel(page).getByRole('button', { name: /^Fix \d+ trailing/ })).toHaveCount(0);
   });
 
-  test('khoảng trắng cuối dòng: liệt kê như lỗi và sửa được bằng một bước undo', async ({ page }) => {
+  test('khoảng trắng cuối dòng: liệt kê như lỗi và sửa được bằng một bước undo', { tag: '@serial' }, async ({ page }) => {
     await open(page, 1440, 900, 'a   \nb\n');
     await inspectorToggle(page).click();
     await inspectorTab(page, 'Checks').click();
@@ -210,16 +210,16 @@ test.describe('tab Properties và Checks', () => {
     await expect(page.locator('.ed-ta')).toHaveValue('a   \nb\n');
   });
 
-  test('bốn tab theo thứ tự, mũi tên và Home/End chuyển tab, aria-controls đúng', async ({ page }) => {
+  test('năm tab theo thứ tự (Notes thêm ở mục #11), mũi tên và Home/End chuyển tab, aria-controls đúng', async ({ page }) => {
     await open(page);
     await inspectorToggle(page).click();
     const tabs = panel(page).getByRole('tab');
-    await expect(tabs).toHaveText([/Outline/, /Properties/, /Checks/, /History/]);
+    await expect(tabs).toHaveText([/Outline/, /Properties/, /Checks/, /History/, /Notes/]);
     await tabs.first().focus();
     await page.keyboard.press('ArrowRight');
     await expect(inspectorTab(page, 'Properties')).toHaveAttribute('aria-selected', 'true');
     await page.keyboard.press('End');
-    await expect(inspectorTab(page, 'History')).toHaveAttribute('aria-selected', 'true');
+    await expect(inspectorTab(page, 'Notes')).toHaveAttribute('aria-selected', 'true');
     await page.keyboard.press('Home');
     await expect(inspectorTab(page, 'Outline')).toHaveAttribute('aria-selected', 'true');
     const ctl = await inspectorTab(page, 'Outline').getAttribute('aria-controls');
@@ -238,7 +238,7 @@ test.describe('tab History', () => {
     await p.locator('.ed-ta').fill('l1\nX2\nl3\n');
   };
 
-  test('tab History hiện Changes và History bên trong, đúng dữ liệu', async ({ page }) => {
+  test('tab History hiện Changes và History bên trong, đúng dữ liệu', { tag: '@serial' }, async ({ page }) => {
     await open(page);
     await edit(page);
     await inspectorToggle(page).click();
@@ -318,21 +318,26 @@ test.describe('review cuối: Zen và màn hẹp', () => {
     expect(await page.locator('.pv-split').evaluate((e) => getComputedStyle(e).paddingRight)).toBe('0px');
   });
 
-  test('dưới 900px Inspector là một pane phủ lên ô soạn; nút icon đóng lại, changes mở tab History', async ({ page }) => {
+  test('390px: Inspector phủ ô soạn, Close trả focus, History vẫn mở', async ({ page }) => {
     test.slow(); // lúc cả bộ chạy song song, trang đôi khi nạp chậm (khi chạy riêng đạt ổn định)
     await open(page, 390, 800);
+    const outline = page.getByRole('button', { name: 'Outline', exact: true });
     await expect(panel(page)).toBeHidden();
-    await inspectorToggle(page).click();
+    await outline.click();
     await expect(panel(page)).toBeVisible();
     await expect.poll(async () => (await panel(page).boundingBox())?.width ?? 0).toBeGreaterThan(380); // phủ hết bề ngang, không phải panel bên (poll: khung giữ chỗ được thay bằng panel thật)
     await inspectorTab(page, 'Outline').click();
     await expect(page.locator('.pv-outline')).toBeVisible();
-    await inspectorToggle(page).click();
+    await panel(page).getByRole('button', { name: 'Close Inspector' }).click();
     await expect(panel(page)).toBeHidden();
+    await expect(outline).toBeFocused();
     await page.locator('.ed-ta').fill('x\n');
+    const sameEditor = await page.locator('.ed-ta').elementHandle();
     await page.locator('.ed-ta').blur(); // bàn phím ảo hạ xuống thì hàng phím Markdown không còn phủ thanh trạng thái
-    await expect(page.locator('.pv-keys')).toHaveCount(0);
-    await page.locator('.pv-mode').getByRole('button', { name: 'changes', exact: true }).click();
+    await expect(page.locator('.pv-keys')).toBeHidden();
+    expect(await page.locator('.ed-ta').evaluate((node, previous) => node === previous, sameEditor)).toBe(true);
+    await outline.click();
+    await inspectorTab(page, 'History').click();
     await expect(panel(page)).toBeVisible();
     await expect(inspectorTab(page, 'History')).toHaveAttribute('aria-selected', 'true');
   });

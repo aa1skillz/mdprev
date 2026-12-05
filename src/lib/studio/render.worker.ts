@@ -10,7 +10,7 @@ self.onmessage = async (e: MessageEvent<{ id: number; src: string; vk?: string; 
   if (vctx) vault = vctx;
   try {
     const r = await renderMarkdown(src, vk && vault?.key === vk ? vault : undefined);
-    self.postMessage({ id, ok: true, html: r.html, fm: r.fm });
+    self.postMessage({ id, ok: true, ...r });
   } catch (err) {
     console.error('render failed', err);
     self.postMessage({ id, ok: false });

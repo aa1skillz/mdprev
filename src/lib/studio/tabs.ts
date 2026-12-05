@@ -54,7 +54,11 @@ export const isChangedVsFile = (t: Tab): boolean => t.hasFile && t.savedFile !==
 
 const patch = (s: TabsState, id: string, p: Partial<Tab>): TabsState => ({ ...s, tabs: s.tabs.map((t) => (t.id === id ? { ...t, ...p } : t)) });
 /** Ghi lại trạng thái tab (văn bản, con trỏ, cuộn…) khi đang chọn hoặc trước khi rời. */
-export const updateTab = (s: TabsState, id: string, p: Partial<Tab>): TabsState => patch(s, id, { ...p, updatedAt: Date.now() });
+export const updateTab = (s: TabsState, id: string, p: Partial<Tab>): TabsState => ({
+  ...s, tabs: s.tabs.map((t) => t.id === id ? { ...t, ...p,
+    updatedAt: p.text !== undefined && p.text !== t.text ? Date.now() : t.updatedAt,
+  } : t),
+});
 
 export type OpenResult = { state: TabsState; id: string; reused: boolean } | { state: TabsState; id: null; reused: false; full: true };
 
@@ -92,13 +96,13 @@ export function closeTab(s: TabsState, id: string): TabsState {
 }
 
 /** Mở lại tab đóng gần nhất (đặt về chỗ cũ nếu còn, không thì cuối). Đầy tab thì từ chối. */
-export function reopenClosed(s: TabsState): { state: TabsState; id: string | null; full?: true } {
-  const t = s.closed[0];
+export function reopenClosed(s: TabsState, id = s.closed[0]?.id): { state: TabsState; id: string | null; full?: true } {
+  const t = s.closed.find((tab) => tab.id === id);
   if (!t) return { state: s, id: null };
   let tabs = s.tabs;
   if (isPristine(getActive(s)) && tabs.length === 1) tabs = []; // thay tab rỗng duy nhất
   else if (tabs.length >= MAX_TABS) return { state: s, id: null, full: true };
-  return { state: { tabs: [...tabs, t], activeId: t.id, closed: s.closed.slice(1) }, id: t.id };
+  return { state: { tabs: [...tabs, t], activeId: t.id, closed: s.closed.filter((tab) => tab.id !== id) }, id: t.id };
 }
 
 export const renameTab = (s: TabsState, id: string, name: string): TabsState => patch(s, id, { name: name.trim().slice(0, 120) });

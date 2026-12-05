@@ -16,7 +16,7 @@
   --line:#ccc;
   --line2:#bbb;
   --hover:#fff;
-  --accent:#1e5ba1;
+  --accent:#5e3f7c;
   --accent-bg:transparent;
   --on-accent:#fff;
   --err:#a1261c;
@@ -28,8 +28,8 @@
   --code-label:#666;
   --code-btn:#999;
   --code-hover:#f5f5f2;
-  --link:#1e5ba1;
-  --link-h:#1e5ba1
+  --link:#5e3f7c;
+  --link-h:#5e3f7c
 }
 body {
   background:#fff!important
@@ -63,15 +63,15 @@ a {
 @media print {
   :root, :root[data-theme=dark] {
     --shiki-foreground: #222;
-    --shiki-token-keyword: #1e5ba1;
+    --shiki-token-keyword: #5e3f7c;
     --shiki-token-string: #1f6f3a;
     --shiki-token-string-expression: #1f6f3a;
     --shiki-token-comment: #777;
-    --shiki-token-constant: #1e5ba1;
+    --shiki-token-constant: #5e3f7c;
     --shiki-token-function: #222;
     --shiki-token-parameter: #222;
     --shiki-token-punctuation: #666;
-    --shiki-token-link: #1e5ba1;
+    --shiki-token-link: #5e3f7c;
   }
   #post-body .code-head .copy { display: none !important; }
   #post-body .code .line::before { color: #888; opacity: 1; }
