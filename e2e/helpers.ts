@@ -49,24 +49,36 @@ export async function openPresent(page: Page): Promise<Locator> {
 }
 /** Nút mở menu File, cạnh tên file ở thanh tài liệu. */
 export function fileMenu(page: Page): Locator {
-  return page.getByRole('button', { name: 'File menu', exact: true });
+  return page.getByRole('button', { name: /^(File menu|File and view)$/, includeHidden: true }).and(page.locator('button:not([data-phone-static] *)')).filter({ visible: true });
 }
-/** Mở Output từ mục đầu tiên trong File trên mobile. */
+export const phoneFile = (page: Page) => page.getByRole('dialog', { name: 'File', exact: true });
+export const phoneFind = (page: Page) => page.locator('.pv-compact').getByRole('button', { name: 'Find', exact: true });
+export const phoneSectionOutline = (page: Page) => page.locator('.pv-section-current');
+
+export async function phoneFileAction(page: Page, name: string, { touch = false } = {}) {
+  const activate = (target: Locator) => touch ? target.tap() : target.click();
+  await activate(fileMenu(page));
+  await activate(phoneFile(page).getByRole('button', { name, exact: true }));
+}
+
 export async function openPhoneOutput(page: Page): Promise<void> {
   await fileMenu(page).click();
-  const file = page.getByRole('dialog', { name: 'File', exact: true });
-  const action = file.getByRole('button', { name: 'Output and share', exact: true });
-  await expect(file.getByRole('button').first()).toHaveText('Output and share');
-  await action.click();
+  const file = phoneFile(page);
+  await file.getByRole('tabpanel', { name: 'File' }).getByRole('button', { name: 'Output', exact: true }).click();
 }
-/** Nút `Aa` mở popover View. */
+/** Nút bánh răng mở View trên desktop và tablet. */
 export function viewOptions(page: Page): Locator {
   return page.getByRole('button', { name: 'View options', exact: true });
 }
-/** Mở bảng View: bánh răng ở ≥641px; điện thoại (≤640px) đi qua hàng "View options" trong menu File. */
-export async function openView(page: Page): Promise<void> {
-  if (!(await viewOptions(page).isVisible())) await fileMenu(page).click(); // bánh răng ẩn ở điện thoại: đi qua menu File
-  await viewOptions(page).click();
+export async function openView(page: Page, { touch = false } = {}): Promise<void> {
+  const activate = (target: Locator) => touch ? target.tap() : target.click();
+  if ((page.viewportSize()?.width ?? 900) > 640) {
+    await activate(viewOptions(page));
+    return;
+  }
+  const view = phoneFile(page).getByRole('tab', { name: 'View', exact: true });
+  if (!(await view.isVisible())) await activate(fileMenu(page));
+  if ((await view.getAttribute('aria-selected')) !== 'true') await activate(view);
 }
 /** Nút icon Inspector ở header (aria-pressed). */
 export function inspectorToggle(page: Page): Locator {
@@ -120,8 +132,8 @@ export async function newDocument(page: Page, from: Locator = page.getByRole('bu
 export async function enterZen(page: Page, { touch = false } = {}): Promise<void> {
   const activate = (target: Locator) => touch ? target.tap() : target.click();
   if ((page.viewportSize()?.width ?? 900) <= 640) {
-    await activate(fileMenu(page));
-    await activate(page.getByRole('dialog', { name: 'File', exact: true }).getByRole('button', { name: 'Zen', exact: true }));
+    await openView(page, { touch });
+    await activate(phoneFile(page).getByRole('button', { name: 'Zen', exact: true }));
   } else await activate(viewTab(page, 'Zen'));
 }
 

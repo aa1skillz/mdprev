@@ -138,7 +138,28 @@ for (const [width, height] of [[360, 740], [390, 844]] as const) test.describe(`
     await expect(page.locator('.ed-ta')).toBeVisible();
   });
 
-  for (const chunks of ['ready while held', 'gated until after release']) test(`holding a header icon never changes mode when the tooltip chunk is ${chunks}`, async ({ page }) => {
+  test('a real long press on the header mode button leaves the editor in Edit', async ({ page, browserName }) => {
+    test.skip(browserName !== 'chromium', 'Real touch hold uses Chromium input dispatch');
+    await page.addInitScript((text) => localStorage.setItem('mdprev-md', text), draft);
+    await page.goto('/app/');
+    await ready(page);
+    const button = viewTab(page, 'Read');
+    const bounds = (await button.boundingBox())!;
+    const session = await page.context().newCDPSession(page);
+    try {
+      await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [
+        { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 },
+      ] });
+      await expect(page.getByRole('tooltip')).toHaveText('Read');
+      await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    } finally { await session.detach(); }
+    await expect(page.getByRole('tooltip')).toBeHidden();
+    await expect(page.locator('.pv')).toHaveAttribute('data-sview', 'src');
+    await button.tap();
+    await expect(page.locator('.pv')).toHaveAttribute('data-sview', 'pv');
+  });
+
+  for (const chunks of ['ready while held', 'gated until after release']) test(`holding the Markdown Read key never changes mode when the tooltip chunk is ${chunks}`, async ({ page }) => {
     let requested = false;
     let release!: () => void;
     const gate = new Promise<void>((resolve) => { release = resolve; });
@@ -150,7 +171,8 @@ for (const [width, height] of [[360, 740], [390, 844]] as const) test.describe(`
     await page.addInitScript((text) => localStorage.setItem('mdprev-md', text), draft);
     await page.goto('/app/');
     await ready(page);
-    const button = viewTab(page, 'Read');
+    await page.locator('.ed-ta').focus();
+    const button = page.getByRole('group', { name: 'Markdown keys' }).getByRole('button', { name: 'Read', exact: true });
     await expect(button).toBeVisible();
     expect(requested).toBe(false);
     const endPress = async () => {
@@ -176,27 +198,62 @@ for (const [width, height] of [[360, 740], [390, 844]] as const) test.describe(`
     await expect(page.locator('.pv')).toHaveAttribute('data-sview', 'pv');
   });
 
-  test('first-use mode hints are dismissible and stay hidden for the session', async ({ page }) => {
+  test('mode tips auto-dismiss and are shown once across reloads', async ({ page }) => {
     await page.addInitScript((text) => localStorage.setItem('mdprev-md', text), draft);
     await page.goto('/app/');
     await ready(page);
-    const hint = page.getByRole('main').locator('.pv-mode-hint');
-    await expect(hint).toContainText('The book opens Read');
-    const dismiss = hint.getByRole('button', { name: 'Dismiss tip' });
-    const rect = (await dismiss.boundingBox())!;
-    expect(Math.min(rect.width, rect.height)).toBeGreaterThanOrEqual(44);
-    await dismiss.tap();
-    await expect(hint).toHaveCount(0);
-    await viewTab(page, 'Read').tap();
-    await expect(hint).toContainText('The pencil opens Edit');
-    await dismiss.tap();
-    await page.getByRole('button', { name: /, Documents$/ }).tap();
-    await expect(page.getByRole('dialog', { name: 'Documents' }).locator('.pv-mode-hint')).toContainText('The folder opens a file');
-    await dismiss.tap();
-    await page.goBack();
-    await expect(hint).toHaveCount(0);
+    const tip = page.locator('.pv-mode-hint');
+    const editor = page.locator('.ed-ta');
+    const keys = page.getByRole('group', { name: 'Markdown keys' });
+    const previous = keys.getByRole('button', { name: 'Previous character' });
+    await expect(tip).toBeHidden();
+    await editor.tap();
+    await expect(tip).toBeHidden();
+    await previous.tap();
+    await expect(tip).toHaveText('Book icon opens Read');
+    await expect(tip).toHaveAttribute('role', 'status');
+    await expect(tip).toHaveCSS('pointer-events', 'none');
+    await expect(tip.getByRole('button')).toHaveCount(0);
+    const [note, bar] = await Promise.all([tip.boundingBox(), keys.boundingBox()]);
+    expect(note!.y + note!.height).toBeLessThan(bar!.y);
+    await page.keyboard.insertText('A');
+    await expect(tip).toBeHidden({ timeout: 1000 });
+    await previous.tap();
+    await expect(tip).toBeHidden();
+
+    await keys.getByRole('button', { name: 'Read', exact: true }).tap();
+    await expect(tip).toHaveText('Pencil opens Edit · File has Outline and Output');
+    await expect(tip).toBeHidden({ timeout: 5500 });
+
+    const docs = page.getByRole('dialog', { name: 'Documents', exact: true });
+    await page.touchscreen.tap(2, height - 2); // Chạm mép dưới để gọi lại header Read đã tự thu.
+    await page.getByRole('button', { name: /^Documents,/ }).tap();
+    await expect(docs.locator('.pv-mode-hint')).toHaveText('Plus icon starts a new document');
+    await docs.getByRole('searchbox', { name: 'Filter documents' }).tap();
+    await expect(tip).toBeHidden({ timeout: 1000 });
+    await docs.getByRole('button', { name: 'Back to document' }).tap();
+    await page.reload();
+    await ready(page);
+    await expect(tip).toBeHidden();
+    await page.touchscreen.tap(2, height - 2);
     await viewTab(page, 'Edit').tap();
-    await expect(hint).toHaveCount(0);
+    await editor.tap();
+    await previous.tap();
+    await expect(tip).toBeHidden();
+  });
+
+  test('scrolling the Read pane clears its tip', async ({ page }) => {
+    await page.addInitScript((text) => localStorage.setItem('mdprev-md', text), draft);
+    await page.goto('/app/');
+    await ready(page);
+    await viewTab(page, 'Read').tap();
+    const tip = page.locator('.pv-mode-hint');
+    await expect(tip).toBeVisible();
+    const preview = page.locator('.pv-out');
+    await preview.focus();
+    await page.keyboard.press('PageDown');
+    await expect(tip).toBeHidden({ timeout: 1000 });
+    await expect.poll(() => preview.evaluate((pane) => pane.scrollTop)).toBeGreaterThan(0);
   });
 
   test('explicit clipboard replacement saves the previous draft and expires its Undo', async ({ page }) => {
@@ -209,7 +266,7 @@ for (const [width, height] of [[360, 740], [390, 844]] as const) test.describe(`
     await page.clock.install();
     const replace = async () => {
       await fileMenu(page).tap();
-      await page.getByRole('button', { name: 'Replace with clipboard…', exact: true }).tap();
+      await page.getByRole('button', { name: 'Paste (replace with clipboard)', exact: true }).tap();
       await expect(page.locator('.ed-ta')).toHaveValue(clip);
       return page.getByRole('button', { name: 'Undo', exact: true }).filter({ visible: true });
     };
@@ -258,11 +315,11 @@ for (const [width, height] of [[360, 740], [390, 844]] as const) test.describe(`
     await expect(editor).toHaveValue('# Edited journal');
     await page.locator('.pv-keys-done').tap();
     await fileMenu(page).tap();
-    await page.getByRole('button', { name: 'Replace with clipboard…', exact: true }).tap();
+    await page.getByRole('button', { name: 'Paste (replace with clipboard)', exact: true }).tap();
     await expect(editor).toHaveValue(clip);
     await page.getByRole('button', { name: 'Undo', exact: true }).filter({ visible: true }).tap();
     await expect(editor).toHaveValue('# Edited journal');
-    await expect(page.locator('.pv-compact-title strong')).toHaveText('journal.md');
+    await expect(page.locator('.pv-documents-go')).toHaveAccessibleName(/^Documents, journal\.md,/);
     await editor.press('Control+z');
     await expect(editor).toHaveValue('# On disk');
     await editor.press('Control+z');
@@ -300,7 +357,7 @@ for (const [width, height] of [[360, 740], [390, 844]] as const) test.describe(`
     await ready(page);
     const editor = page.locator('.ed-ta');
     const docs = page.getByRole('dialog', { name: 'Documents' });
-    const openDocs = () => page.getByRole('button', { name: /, Documents$/ }).tap();
+    const openDocs = () => page.getByRole('button', { name: /^Documents,/ }).tap();
     const switchTab = async (name: string) => {
       await openDocs();
       await docs.getByRole('button', { name: new RegExp('^' + name) }).tap();
@@ -311,7 +368,7 @@ for (const [width, height] of [[360, 740], [390, 844]] as const) test.describe(`
     await expect(editor).toHaveValue(original);
     await openDocs();
     await docs.getByRole('button', { name: 'Open file…', exact: true }).tap();
-    await expect(page.locator('.pv-compact-title strong')).toHaveText('journal.md');
+    await expect(page.locator('.pv-documents-go')).toHaveAccessibleName(/^Documents, journal\.md,/);
     await viewTab(page, 'Edit').tap();
     for (const value of [edited, original]) {
       await editor.selectText();
@@ -343,7 +400,7 @@ for (const [width, height] of [[360, 740], [390, 844]] as const) test.describe(`
     await expect(editor).toHaveValue(original);
     await page.locator('.pv-keys-done').tap();
     await fileMenu(page).tap();
-    await page.getByRole('button', { name: 'Replace with clipboard…', exact: true }).tap();
+    await page.getByRole('button', { name: 'Paste (replace with clipboard)', exact: true }).tap();
     await expect(editor).toHaveValue(clip);
     await page.locator('.pv-toast').getByRole('button', { name: 'Undo', exact: true }).tap();
     await expect(editor).toHaveValue(original);
@@ -356,7 +413,7 @@ for (const [width, height] of [[360, 740], [390, 844]] as const) test.describe(`
     expect(await sequence(false)).toEqual(switched);
     await page.locator('.pv-keys-done').tap();
     await fileMenu(page).tap();
-    await page.getByRole('button', { name: 'Replace with clipboard…', exact: true }).tap();
+    await page.getByRole('button', { name: 'Paste (replace with clipboard)', exact: true }).tap();
     await expect(editor).toHaveValue(clip);
     await page.locator('.pv-toast').getByRole('button', { name: 'Undo', exact: true }).tap();
     await expect(editor).toHaveValue(edited);
@@ -458,7 +515,7 @@ for (const [width, height] of [[360, 740], [390, 844]] as const) test.describe(`
     const recall = page.getByRole('button', { name: 'Show Zen controls', exact: true });
     await expect(page.getByRole('button', { name: 'Write in Zen' })).toBeVisible();
     await out.evaluate((el) => { el.scrollTop = 400; });
-    await expect(recall).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Write in Zen' })).toBeHidden();
     await out.focus();
     await page.keyboard.press('Tab');
     await expect(page.getByRole('button', { name: 'Write in Zen' })).toBeFocused();
@@ -475,10 +532,10 @@ for (const [width, height] of [[360, 740], [390, 844]] as const) test.describe(`
     const pill = page.locator('.zc-top');
     await expect(pill.getByRole('button', { name: 'Write in Zen' })).toBeVisible();
     await page.locator('.pv-out').evaluate((el) => { el.scrollTop = 400; });
-    await pill.getByRole('button', { name: 'Show Zen controls' }).tap();
+    await page.locator('.pv-out').tap({ position: { x: 30, y: 200 } });
     await pill.getByRole('button', { name: 'Exit Zen', exact: true }).tap();
     await expect(page.locator('.pv')).toHaveAttribute('data-sview', 'pv');
-    await page.getByRole('button', { name: /, Documents$/ }).tap();
+    await page.getByRole('button', { name: /^Documents,/ }).tap();
     const documents = page.getByRole('dialog', { name: 'Documents' });
     for (const name of ['Back to document', 'Open file…', 'New']) {
       const button = documents.getByRole('button', { name, exact: true });

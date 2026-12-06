@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { viewTab, fileMenu, openPhoneOutput } from './helpers';
+import { viewTab, openView, phoneFileAction, phoneSectionOutline, fileMenu, openPhoneOutput } from './helpers';
 const text = '# Reader\n\n' + Array.from({ length: 24 }, (_, i) => '## Section ' + i + '\n\n' + 'Prose across a narrow column. '.repeat(80)).join('\n\n');
 async function open(page: Page, width = 390) {
   await page.setViewportSize({ width, height: 844 });
@@ -23,19 +23,24 @@ test('header 320px, Inspector năm tab, Documents, Output và keyboard giữ nod
   const header = page.locator('.pv-compact');
   await expect(page.locator('.pv-bar')).toHaveCount(0);
   expect((await header.boundingBox())!.height).toBe(48);
-  for (const label of ['Documents', 'Outline', 'Edit', 'Switch theme', 'File menu']) {
-    const b = await header.getByRole('button', { name: label === 'Documents' ? /, Documents$/ : label, exact: true }).boundingBox();
+  for (const label of ['Documents', 'Edit', 'Find', 'File and view']) {
+    const b = await header.getByRole('button', { name: label === 'Documents' ? /^Documents,/ : label, exact: true }).boundingBox();
     expect(b!.width).toBeGreaterThanOrEqual(44); expect(b!.height).toBeGreaterThanOrEqual(44);
   }
   await expect(viewTab(page, 'Read')).toHaveCount(0);
   await expect(viewTab(page, 'Edit')).toBeVisible();
-  await expect(header.getByRole('button', { name: 'Switch theme' }).locator('.ic-moon')).toBeVisible();
-  await header.getByRole('button', { name: 'Switch theme' }).click();
+  await openView(page);
+  const themes = page.getByRole('group', { name: 'App theme' });
+  const dark = themes.getByRole('button', { name: 'Dark', exact: true });
+  const light = themes.getByRole('button', { name: 'Light', exact: true });
+  await expect(light).toHaveAttribute('aria-pressed', 'true');
+  await dark.click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-  await expect(header.locator('.ic-sun')).toBeVisible();
-  await header.getByRole('button', { name: 'Switch theme' }).click();
+  await expect(dark).toHaveAttribute('aria-pressed', 'true');
+  await light.click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
-  await header.getByRole('button', { name: 'Outline' }).click();
+  await page.keyboard.press('Escape');
+  await phoneSectionOutline(page).click();
   for (const label of ['Outline', 'Properties', 'Checks', 'History', 'Notes']) {
     const tab = page.getByRole('tab', { name: label });
     await tab.click();
@@ -119,22 +124,21 @@ test('stress source nguyên vẹn qua Read, Inspector và Edit', async ({ page }
   await viewTab(page, 'Edit').click();
   await page.locator('.ed-ta').fill(md);
   await page.getByRole('group', { name: 'Markdown keys' }).getByRole('button', { name: 'Read', exact: true }).click();
-  await page.getByRole('button', { name: 'Outline', exact: true }).click();
+  await phoneSectionOutline(page).click();
   await page.getByRole('button', { name: 'Close Inspector' }).click();
   await viewTab(page, 'Edit').click();
   await expect(page.locator('.ed-ta')).toHaveValue(md);
 });
 
-test('Document tools đóng về Outline, mở/đóng Inspector giữ neo <4px', async ({ page }) => {
+test('Outline trong File đóng về File, mở/đóng Inspector giữ neo <4px', async ({ page }) => {
   await open(page);
   await scroll(page, 1400);
   await fileMenu(page).focus();
   const before = await page.locator('.pv-out').evaluate(o => o.scrollTop);
-  await fileMenu(page).click();
-  await page.getByRole('button', { name: 'Document tools', exact: true }).click();
+  await phoneFileAction(page, 'Outline');
   await expect(page.getByRole('tab', { name: 'Outline', exact: true })).toHaveAttribute('aria-selected', 'true');
   await page.getByRole('button', { name: 'Close Inspector' }).click();
-  await expect(page.getByRole('button', { name: 'Outline', exact: true })).toBeFocused();
+  await expect(fileMenu(page)).toBeFocused();
   expect(Math.abs(await page.locator('.pv-out').evaluate(o => o.scrollTop) - before)).toBeLessThan(4);
 });
 
@@ -163,7 +167,7 @@ test('lỗi lưu giữ chrome Read hiện khi cuộn', async ({ page }) => {
   await page.locator('.pv-out').focus();
   await scroll(page, 1400);
   await expect(page.locator('.pv')).not.toHaveAttribute('data-read-hidden');
-  await expect(page.locator('.pv-compact small')).toHaveText('Not saved');
+  await expect(page.locator('.pv-documents-go')).toHaveAccessibleName(/, not saved$/);
 });
 
 
@@ -172,7 +176,7 @@ test('cursor issue in overflow opens Checks at the same source line', async ({ p
   await viewTab(page, 'Edit').click();
   await page.locator('.ed-ta').fill('# Cursor ');
   await page.locator('.pv-keys-done').click();
-  await fileMenu(page).click();
+  await openView(page);
   await page.getByRole('button', { name: 'Issue on this line: Trailing whitespace', exact: true }).click();
   const checks = page.getByRole('dialog', { name: 'Inspector', exact: true });
   await expect(checks.getByRole('tab', { name: /^Checks/ })).toHaveAttribute('aria-selected', 'true');
@@ -198,9 +202,9 @@ test('copy failure is visible and live at 320px; overflow keeps cursor and offli
   expect(box.y).toBeGreaterThanOrEqual((await page.locator('.pv-compact').boundingBox())!.height);
   expect(box.y + box.height).toBeLessThanOrEqual(640);
   await page.evaluate(() => { Object.defineProperty(navigator, 'onLine', { value: false, configurable: true }); window.dispatchEvent(new Event('offline')); });
-  await fileMenu(page).click();
+  await expect(page.locator('.pv-phone-edit-status')).toContainText(/Ln 1, Col/);
+  await openView(page);
   const menu = page.getByRole('dialog', { name: 'File', exact: true });
-  await expect(menu).toContainText(/Ln 1, Col/);
   await expect(menu).toContainText('Offline');
 });
 
@@ -231,13 +235,13 @@ for (const storage of ['metadata', 'record']) {
     await scroll(page, 1400);
     expect(await page.locator('.pv-out').evaluate(o => o.scrollTop)).toBeGreaterThan(1000);
     await expect(page.locator('.pv')).not.toHaveAttribute('data-read-hidden');
-    await expect(page.locator('.pv-compact small')).toHaveText('Not saved');
+    await expect(page.locator('.pv-documents-go')).toHaveAccessibleName(/, not saved$/);
   });
 }
 
 test('phone Inspector traps Tab both ways, Escape returns focus, Documents opens', async ({ page }) => {
   await open(page, 640);
-  const trigger = page.getByRole('button', { name: 'Outline', exact: true });
+  const trigger = phoneSectionOutline(page);
   await trigger.click();
   const dialog = page.getByRole('dialog', { name: 'Inspector', exact: true });
   await expect(dialog).toHaveAttribute('aria-modal', 'true');

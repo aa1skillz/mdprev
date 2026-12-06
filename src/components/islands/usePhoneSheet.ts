@@ -1,24 +1,25 @@
 import type { RefObject } from 'preact';
 import { useLayoutEffect, useRef } from 'preact/hooks';
-import { backFromSheet, keyboardLayer, layerNavigation, showNativeLayer } from './studio-layers';
+import { backFromSheet, enterSheet, holdSheetEntry, keyboardLayer, layerNavigation, layerRequests, restoreSectionFocus, showNativeLayer } from './studio-layers';
 
-type Sheet = 'output' | 'inspector';
+type Sheet = 'output' | 'inspector' | 'file';
 const atSheet = (sheet: Sheet) => history.state?.mdprevSheet === sheet;
-const push = (sheet: Sheet) => history.pushState({ ...history.state, mdprevSheet: sheet }, '');
+const push = (sheet: Sheet) => enterSheet({ mdprevSheet: sheet });
 
 export function usePhoneSheet(
   ref: RefObject<HTMLDialogElement | null>, sheet: Sheet | false,
-  dismiss: (() => void) | undefined, opener?: HTMLElement | null, back?: () => boolean,
+  dismiss: (() => void) | undefined, opener?: HTMLElement | null, back?: () => boolean, restore?: () => boolean,
 ) {
-  const actions = useRef({ dismiss, back });
-  actions.current = { dismiss, back };
+  const next = useRef<(() => void) | undefined>(undefined);
+  const actions = useRef({ dismiss, back, restore });
+  actions.current = { dismiss, back, restore };
   const close = () => {
     ref.current?.close();
     actions.current.dismiss?.();
   };
   const cancel = (ev: Event) => {
     ev.preventDefault();
-    if (!actions.current.back?.()) close();
+    if (sheet === 'file' || !actions.current.back?.()) close();
   };
   useLayoutEffect(() => {
     const box = ref.current;
@@ -41,11 +42,17 @@ export function usePhoneSheet(
       box.removeEventListener(layerNavigation, navigate);
       box.close();
       if (navigating) return;
-      if (atSheet(sheet)) backFromSheet();
+      if (atSheet(sheet)) backFromSheet(next.current);
+      next.current = undefined;
       requestAnimationFrame(() => {
-        if (keyboardLayer() || document.activeElement?.matches('.ed-ta')) return;
-        const fallback = sheet === 'inspector' ? '.pv-outline-go' : '.pv-compact [aria-label="File menu"]';
-        const target = invoker !== document.body && invoker?.getClientRects().length ? invoker : document.querySelector<HTMLElement>(fallback);
+        if (keyboardLayer() || layerRequests.pending() || document.activeElement?.matches('.ed-ta')) return;
+        if (actions.current.restore?.()) return;
+        if (invoker?.isConnected && invoker.matches('.pv-section-current')) {
+          invoker.dispatchEvent(new Event(restoreSectionFocus));
+          return;
+        }
+        const target = invoker !== document.body && invoker?.getClientRects().length ? invoker :
+          document.querySelector<HTMLElement>('.pv-phone-file-go:not([data-phone-static] *)');
         target?.focus({ preventScroll: true });
       });
     };
@@ -53,6 +60,14 @@ export function usePhoneSheet(
 
   return {
     close,
+    handoff(action: () => void, retain = false) {
+      if (retain && atSheet('file')) {
+        holdSheetEntry(() => { close(); action(); }, true);
+        return;
+      }
+      next.current = action;
+      close();
+    },
     attrs: {
       onCancel: cancel,
       onClick: (ev: MouseEvent) => {

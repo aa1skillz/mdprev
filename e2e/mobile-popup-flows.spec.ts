@@ -1,11 +1,11 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
-import { enterZen, fileMenu, inspectorTab, openPhoneOutput, openPresent, openView, viewTab } from './helpers';
+import { enterZen, phoneFind, fileMenu, inspectorTab, openPhoneOutput, openPresent, openView, viewTab } from './helpers';
 
 const draft = '# Round trip\n\nneedle needle\n\n![Logo](/favicon.svg)\n\n---\n\n# Second slide';
 const docs = (page: Page) => page.getByRole('dialog', { name: 'Documents', exact: true });
-const docsButton = (page: Page) => page.getByRole('button', { name: /, Documents$/ });
+const docsButton = (page: Page) => page.getByRole('button', { name: /^Documents,/ });
 const file = (page: Page) => page.getByRole('dialog', { name: 'File', exact: true });
 const edit = (page: Page) => page.locator('.ed-ta');
 const find = (page: Page) => page.getByRole('textbox', { name: 'Find', exact: true });
@@ -108,9 +108,12 @@ test.describe('xoay viewport điện thoại trong phiên Zen', () => {
 
   test('A · Zen Write qua xoay, vuốt hoặc PageDown, rồi trở lại offset ban đầu', async ({ page, browserName }) => {
     await seed(page, '# Short\n\nOne line');
-    await fileMenu(page).tap();
     await page.evaluate(() => window.scrollTo({ top: 16, behavior: 'instant' }));
     await expect.poll(() => offset(page)).toBe(16);
+    // Tap the part of the header still on screen without a locator’s automatic scroll.
+    const trigger = (await fileMenu(page).boundingBox())!;
+    await page.touchscreen.tap(trigger.x + trigger.width / 2, trigger.y + trigger.height / 2);
+    await file(page).getByRole('tab', { name: 'View', exact: true }).tap();
     await file(page).getByRole('button', { name: 'Zen', exact: true }).tap();
     await expect(zen(page)).toBeVisible();
     await page.setViewportSize({ width: 844, height: 390 });
@@ -191,7 +194,7 @@ for (const [width, height] of [[390, 844], [360, 740]]) {
         await page.keyboard.press('Escape');
         await expect(share).toBeHidden();
         await expect(fileMenu(page)).toBeFocused();
-        await viaFile(page, 'Find');
+        await phoneFind(page).click();
         await expect(find(page)).toBeFocused();
         await page.keyboard.press('Escape');
         await atEditor(page);
@@ -200,7 +203,7 @@ for (const [width, height] of [[390, 844], [360, 740]]) {
       test('File → View → Theme, File → Present → Grid và Shortcuts (' + (delayed ? 'giữ chunk' : 'mạng thường') + ')', async ({ page }) => {
         const theme = async () => {
           await openView(page);
-          await page.getByRole('button', { name: /^Theme…/ }).click();
+          await page.getByRole('button', { name: 'Document theme', exact: true }).click();
         };
         if (delayed) await holdAsset(page, 'ThemeDialog', theme);
         else await theme();
@@ -227,9 +230,9 @@ for (const [width, height] of [[390, 844], [360, 740]]) {
       });
 
       test('Inspector và các tab, Edit/Read Find, Lightbox (' + (delayed ? 'giữ chunk' : 'mạng thường') + ')', async ({ page }) => {
-        const outline = page.getByRole('button', { name: 'Outline', exact: true });
-        if (delayed) await holdAsset(page, 'InspectorPanel', () => outline.click());
-        else await outline.click();
+        const outline = () => viaFile(page, 'Outline');
+        if (delayed) await holdAsset(page, 'InspectorPanel', outline);
+        else await outline();
         const inspector = page.getByRole('dialog', { name: 'Inspector', exact: true });
         for (const tab of ['Outline', 'Properties', 'Checks', 'History', 'Notes'] as const) {
           const step = () => inspectorTab(page, tab).click();
@@ -239,8 +242,8 @@ for (const [width, height] of [[390, 844], [360, 740]]) {
           await expect(inspector.getByRole('tabpanel')).toBeVisible();
         }
         await inspector.getByRole('button', { name: 'Close Inspector' }).click();
-        await expect(outline).toBeFocused();
-        const openFind = () => viaFile(page, 'Find');
+        await expect(fileMenu(page)).toBeFocused();
+        const openFind = () => phoneFind(page).click();
         if (delayed) await holdAsset(page, 'StudioFind', openFind);
         else await openFind();
         await expect(find(page)).toBeFocused();
@@ -302,7 +305,7 @@ for (const [width, height] of [[390, 844], [360, 740]]) {
       }
       await expect(edit(page)).toHaveValue('# Loaded via picker');
       await viewTab(page, 'Edit').click();
-      await viaFile(page, 'Clear document');
+      await viaFile(page, 'Clear');
       await page.getByRole('alertdialog', { name: 'Clear this document' })
         .getByRole('button', { name: 'Clear document', exact: true }).click();
       await expect(edit(page)).toHaveValue('');
@@ -322,7 +325,7 @@ for (const [width, height] of [[390, 844], [360, 740]]) {
       await edit(page).fill('# Clearable');
       const done = page.getByRole('button', { name: 'Done editing', exact: true });
       if (await done.isVisible()) await done.click();
-      await viaFile(page, 'Clear document');
+      await viaFile(page, 'Clear');
       const clear = page.getByRole('alertdialog', { name: 'Clear this document' });
       await clear.getByRole('button', { name: 'Clear document' }).click();
       await expect(edit(page)).toHaveValue('');
@@ -333,7 +336,8 @@ for (const [width, height] of [[390, 844], [360, 740]]) {
       await moreDocuments(page);
       await docs(page).getByRole('button', { name: 'Install app', exact: true }).click();
       await expect(page.locator('.pv-flash')).toContainText(/install.*browser menu/i);
-      await viaFile(page, 'Sample');
+      await moreDocuments(page);
+      await docs(page).getByRole('button', { name: 'Load sample', exact: true }).click();
       await expect(page.locator('.pv-out').getByRole('heading', { name: 'Better meetings', exact: true })).toBeVisible();
       await atEditor(page);
       const remote = 'https://example.test/fixture.md';
@@ -389,14 +393,14 @@ for (const [width, height] of [[390, 844], [360, 740]]) {
     });
 
     test('File → Palette → Help, Tab, Esc và Back qua Documents', async ({ page }) => {
-      await viaFile(page, 'Commands (Palette)');
+      await viaFile(page, 'Commands');
       const palette = page.getByRole('dialog', { name: 'Command palette' });
       const input = palette.getByRole('textbox', { name: 'Command palette' });
       await expect(input).toBeFocused();
       await page.keyboard.press('Escape');
       await expect(palette).toBeHidden();
       await expect(fileMenu(page)).toBeFocused();
-      await viaFile(page, 'Commands (Palette)');
+      await viaFile(page, 'Commands');
       await expect(input).toBeFocused();
       await page.keyboard.press('Shift+Tab');
       await expect(palette.getByRole('button', { name: 'Close' })).toBeFocused();
@@ -409,7 +413,7 @@ for (const [width, height] of [[390, 844], [360, 740]]) {
       await page.keyboard.press('Escape');
       await expect(help).toBeHidden();
       await expect(fileMenu(page)).toBeFocused();
-      await page.getByRole('button', { name: 'Outline', exact: true }).click();
+      await viaFile(page, 'Outline');
       const inspector = page.getByRole('dialog', { name: 'Inspector', exact: true });
       await holdAsset(page, 'MobileDocuments', () => inspector.getByRole('button', { name: 'Documents', exact: true }).click());
       await expect(inspector).toBeHidden();
@@ -433,8 +437,8 @@ for (const [width, height] of [[390, 844], [360, 740]]) {
       });
       const toolbar = page.getByRole('toolbar', { name: 'Highlight selection' });
       await toolbar.getByRole('button', { name: 'Highlight: Yellow' }).click();
-      const outline = page.getByRole('button', { name: 'Outline', exact: true });
-      await outline.click();
+      const outline = () => viaFile(page, 'Outline');
+      await outline();
       await inspectorTab(page, 'Notes').click();
       const inspector = page.getByRole('dialog', { name: 'Inspector', exact: true });
       await inspector.getByRole('button', { name: 'Edit note', exact: true }).click();
@@ -444,11 +448,11 @@ for (const [width, height] of [[390, 844], [360, 740]]) {
       await note.getByRole('textbox').fill('A note from Inspector');
       await note.getByRole('button', { name: 'Done', exact: true }).click();
       await expect(note).toBeHidden();
-      await outline.click();
+      await outline();
       await inspectorTab(page, 'Notes').click();
       await expect(inspector.getByText('A note from Inspector')).toBeVisible();
       await inspector.getByRole('button', { name: 'Close Inspector' }).click();
-      await expect(outline).toBeFocused();
+      await expect(fileMenu(page)).toBeFocused();
       await atEditor(page);
     });
 
@@ -485,7 +489,7 @@ test.describe('Share sau khi xoay từ tablet', () => {
     const highlight = page.getByRole('toolbar', { name: 'Highlight selection' });
     await highlight.getByRole('button', { name: 'Highlight: Yellow' }).click();
     await viewTab(page, 'Edit').click();
-    await viaFile(page, 'Commands (Palette)');
+    await viaFile(page, 'Commands');
     const palette = page.getByRole('textbox', { name: 'Command palette' });
     await palette.fill('Share with password');
     await holdAsset(page, 'ShareDialog', () => palette.press('Enter'));
@@ -493,14 +497,12 @@ test.describe('Share sau khi xoay từ tablet', () => {
     const password = share.getByLabel('Password', { exact: true });
     await expect(password).toBeFocused();
     await fileMenu(page).click();
-    if (await file(page).isVisible()) {
-      await file(page).getByRole('button', { name: 'Find', exact: true }).click();
-    }
+    await expect(file(page)).toBeHidden();
     await expect(password).toBeFocused();
     await expect(find(page)).toHaveCount(0);
     await page.keyboard.press('Escape');
     await expect(share).toBeHidden();
-    await viaFile(page, 'Find');
+    await phoneFind(page).click();
     await expect(find(page)).toBeFocused();
     await page.keyboard.press('Escape');
     await atEditor(page);

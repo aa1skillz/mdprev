@@ -5,7 +5,7 @@ import { followSystem, isDark, setDark } from '../../lib/prefs';
 import { keyboardLayer, layerNavigation, layerRequests, nativeLayer, watchDialogInput } from './studio-layers';
 
 const viewOf = () => document.body.dataset['view'] ?? '';
-const mobileIcon = '.pv-compact button, .pv-key, .zc-top button[aria-label], .mds-top button, .mds-more, .pv-output-sheet header button, dialog.pv-insp .pv-insp-head button';
+const mobileIcon = '.pv-mobile-mode, .pv-key, .zc-top button[aria-label], .mds-top button, .mds-more, .pv-output-sheet header button, dialog.pv-insp .pv-insp-head button';
 const holdDelay = 550;
 
 /** Island toàn cục: phím tắt, bảng phím, hộp chép thủ công, sáng/tối. */
@@ -106,7 +106,10 @@ export default function Shell() {
       press = undefined;
       tips?.end();
     };
+    const root = document.documentElement;
+    document.addEventListener('keydown', () => root.removeAttribute('data-pointer-focus'), { signal, capture: true });
     document.addEventListener('pointerdown', (ev) => {
+      if (compact.matches) root.setAttribute('data-pointer-focus', '');
       suppress = press = undefined;
       tips?.end();
       if (!compact.matches || ev.pointerType !== 'touch') return;

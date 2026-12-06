@@ -34,7 +34,7 @@ export function usePreviewRender({ src, documentVersion, base, baseRef, vault, o
   const [html, setRenderedHtml] = useState('');
   const output = useRef('');
   const setHtml = (value: string) => { output.current = value; setRenderedHtml(value); };
-  const [heads, setHeads] = useState<Rendered['heads']>([]);
+  const [{ heads, deck }, setOutline] = useState<Pick<Rendered, 'heads' | 'deck'>>({ heads: [], deck: false });
   const [pvStale, setPvStale] = useState(false); // vừa đổi tài liệu, bản xem còn là của tài liệu cũ: ẩn nó và báo "Loading preview…" cho tới khi bản mới dựng xong
   const [fm, setFm] = useState<FrontMatter | null>(null);
   const [settled, setSettled] = useState(0);
@@ -68,7 +68,7 @@ export function usePreviewRender({ src, documentVersion, base, baseRef, vault, o
       await prepareAssets(r.html);
       if (my !== seq.current || sig !== documentVersion.current) return;
       rawHtml.current = r.html;
-      setHtml(finish(r.html)); setFm(r.fm); setHeads(r.heads);
+      setHtml(finish(r.html)); setFm(r.fm); setOutline(r);
       completed.current = my; completedSig.current = sig;
       setSettled(my); setPvStale(false);
       resetMermaidGates();
@@ -176,5 +176,5 @@ export function usePreviewRender({ src, documentVersion, base, baseRef, vault, o
   const allowImages = () => { setExtBlocked(false); setHtml(finish(rawHtml.current)); runMermaid(rawHtml.current, seq.current); };
   const blockedN = useMemo(() => (extBlocked ? (html.match(/class="md-img-blocked"/g)?.length ?? 0) : 0), [html, extBlocked]);
   const staleDoc = pvStale || completedSig.current !== sig;
-  return { html: staleDoc ? '' : html, domHtml, heads, outlineHeads: staleDoc ? [] : heads, fm: staleDoc ? null : fm, busy: settled !== revision.my, pvStale: needsDom && (pvStale || awaiting), setPvStale, openDetails, fullHtml, commitDom, setExtBlocked, allowImages, blockedN };
+  return { html: staleDoc ? '' : html, domHtml, heads, deck: !staleDoc && deck, outlineHeads: staleDoc ? [] : heads, fm: staleDoc ? null : fm, busy: settled !== revision.my, pvStale: needsDom && (pvStale || awaiting), setPvStale, openDetails, fullHtml, commitDom, setExtBlocked, allowImages, blockedN };
 }

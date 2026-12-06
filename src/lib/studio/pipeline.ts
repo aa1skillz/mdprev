@@ -17,6 +17,8 @@ import { remarkCallout } from './callout';
 import { remarkBareDomain } from './baredomain';
 import { remarkSafeHtml } from './safe-html';
 import { normalizeMathDelims } from './mathdelim';
+import { slideRanges } from './slides';
+import type { Rendered } from './render-client';
 import type { VaultCtx } from '../vault/preview';
 
 export interface FrontMatter { rows: [string, string][]; raw: string }
@@ -56,6 +58,9 @@ const BLOCKS = new Set(['p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'ul', 'ol', 'li
 /** id cho heading, `data-line` cho khối, khung + nút Copy cho khối code. */
 function rehypeDoc() {
   return (tree: Root, file: { data: Record<string, unknown> }) => {
+    // Cùng nguồn thẻ cấp cao với Present: bỏ qua front matter, setext và code.
+    const tags = tree.children.flatMap((node) => node.type === 'element' ? [node.tagName.toUpperCase()] : []);
+    file.data['deck'] = tags.filter((tag) => tag === 'HR').length >= 2 || slideRanges(tags).length >= 3;
     const heads: Head[] = [];
     file.data['heads'] = heads;
     const nextId = idMaker();
@@ -123,7 +128,7 @@ export function hasMath(body: string): boolean {
   return /\$\$|\$[^$\s][^$\n]*\$/.test(bare);
 }
 
-type Proc = { process: (v: string) => Promise<{ toString(): string; data: { heads: Head[] } }> };
+type Proc = { process: (v: string) => Promise<{ toString(): string; data: Pick<Rendered, 'heads' | 'deck'> }> };
 
 /** Math (KaTeX) chỉ được nạp khi tài liệu có công thức, để trang thường không phải tải thư viện. */
 const build = async (math: boolean, vault?: { ctx: VaultCtx; src: string }): Promise<Proc> => {
@@ -148,7 +153,7 @@ const getProc = (math: boolean): Promise<Proc> => {
   return made;
 };
 
-export async function renderMarkdown(src: string, vault?: VaultCtx): Promise<{ html: string; fm: FrontMatter | null; heads: Head[] }> {
+export async function renderMarkdown(src: string, vault?: VaultCtx): Promise<Rendered> {
   const { raw, body: rawBody } = cutFrontMatter(src);
   const body = normalizeMathDelims(rawBody); // `\(…\)` và `\[…\]` -> `$…$` và `$$…$$` trước khi dò công thức
   // thư viện YAML (~25 KB gzip) chỉ nạp khi tài liệu có front matter
@@ -160,5 +165,5 @@ export async function renderMarkdown(src: string, vault?: VaultCtx): Promise<{ h
     try { proc = await getProc(hasMath(body)); } catch { proc = await getProc(false); } // không nạp được KaTeX: dựng không công thức
   }
   const result = await proc.process(body);
-  return { html: String(result), fm, heads: result.data.heads };
+  return { html: String(result), fm, heads: result.data.heads, deck: result.data.deck };
 }

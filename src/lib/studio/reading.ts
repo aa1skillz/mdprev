@@ -181,8 +181,10 @@ const INTENT = ['wheel', 'touchstart', 'pointerdown', 'keydown'] as const;
 const flashT = new WeakMap<HTMLElement, number>();
 /** Nháy nhẹ phần tử (heading đích của Outline, hash, mục lục). Gọi lại trên cùng phần tử thì chạy lại từ đầu. */
 export function flashEl(el: HTMLElement, ms = 1400): void {
-  el.removeAttribute('data-flash');
-  void el.offsetWidth; // buộc reflow để animation chạy lại
+  if (el.hasAttribute('data-flash')) {
+    el.removeAttribute('data-flash');
+    void el.offsetWidth; // chỉ buộc reflow khi cần chạy lại animation
+  }
   el.setAttribute('data-flash', '');
   clearTimeout(flashT.get(el));
   flashT.set(el, window.setTimeout(() => el.removeAttribute('data-flash'), ms));

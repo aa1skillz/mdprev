@@ -691,7 +691,7 @@ test.describe('bản sao, điện thoại', () => {
     await page.getByRole('button', { name: 'Edit a copy' }).click();
     await page.waitForURL('**/app/');
     await expect(page.locator('.pv')).toHaveAttribute('data-wsclosed', '1');
-    const trigger = page.locator('.appbar').getByRole('button', { name: /, Documents$/ });
+    const trigger = page.locator('.appbar').getByRole('button', { name: /^Documents,/ });
     const r = (await trigger.boundingBox())!;
     expect(r.x + r.width).toBeLessThanOrEqual(390);
     expect(r.x).toBeGreaterThanOrEqual(0);
@@ -739,7 +739,7 @@ test.describe('icon Files trên header', () => {
     await page.getByRole('button', { name: 'Edit a copy' }).click();
     await page.waitForURL('**/app/');
     await expect(page.locator('.pv[data-ws]')).toBeVisible();
-    await page.getByRole('button', { name: /, Documents$/ }).click();
+    await page.getByRole('button', { name: /^Documents,/ }).click();
     await expect(page.getByRole('dialog', { name: 'Documents' }).getByRole('button', { name: 'Files', exact: true })).toBeVisible();
     await ctx.close();
   });
@@ -756,7 +756,7 @@ test('Files: icon ở header desktop và lệnh trong Documents trên điện th
   await ph.getByRole('button', { name: 'Edit a copy' }).click();
   await ph.waitForURL('**/app/');
   await expect(ph.getByRole('button', { name: 'files', exact: true })).toHaveCount(0);
-  await ph.getByRole('button', { name: /, Documents$/ }).click();
+  await ph.getByRole('button', { name: /^Documents,/ }).click();
   await expect(ph.getByRole('dialog', { name: 'Documents' }).getByRole('button', { name: 'Files', exact: true })).toBeVisible();
   await ctx.close();
 });

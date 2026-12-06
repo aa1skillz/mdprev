@@ -1,7 +1,7 @@
 import { enterZen } from './helpers';
 import { join } from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { phoneInspectorClose, ready, viewTab } from './helpers';
+import { phoneInspectorClose, fileMenu, phoneFileAction, phoneSectionOutline, ready, viewTab } from './helpers';
 
 const portrait = { width: 390, height: 844 };
 const theme = process.env['E2E_MOBILE_POLISH_THEME'] === 'dark' ? 'dark' : 'light';
@@ -26,10 +26,10 @@ async function assertTouchSize(target: Locator) {
 
 test('Inspector phủ có Close 44px và trả focus về nút mở', async ({ page }) => {
   await openApp(page, '# Notes\n\n## First item\n');
-  const opener = page.getByRole('button', { name: 'Outline', exact: true });
+  const opener = fileMenu(page);
   const close = phoneInspectorClose(page);
   const panel = page.locator('.pv-insp');
-  await opener.tap();
+  await phoneFileAction(page, 'Outline', { touch: true });
   await assertTouchSize(close);
   for (const tab of await panel.getByRole('tab').all()) {
     const box = (await tab.boundingBox())!;
@@ -41,14 +41,14 @@ test('Inspector phủ có Close 44px và trả focus về nút mở', async ({ p
   await expect(opener).toBeFocused();
 
   await viewTab(page, 'Read').tap();
-  const contents = page.getByRole('button', { name: 'Outline', exact: true });
+  const contents = phoneSectionOutline(page);
   await contents.tap();
   await assertTouchSize(close);
   await expect(panel).toHaveAttribute('aria-modal', 'true');
   await close.focus();
   await page.keyboard.press('Shift+Tab');
   await expect(panel.getByRole('button', { name: 'Documents', exact: true })).toBeFocused();
-  const backgroundMenu = page.getByRole('button', { name: 'File menu', exact: true, includeHidden: true });
+  const backgroundMenu = page.getByRole('button', { name: 'File and view', exact: true, includeHidden: true });
   const file = (await backgroundMenu.boundingBox())!;
   await page.touchscreen.tap(file.x + file.width / 2, file.y + file.height / 2);
   await expect(panel).toBeHidden();
@@ -213,46 +213,43 @@ async function codeEdges(page: Page, pre: Locator) {
   }, [...png]);
 }
 
-test('gợi ý code chỉ hiện ở mép còn cuộn được trong bản xem', async ({ page }) => {
+test('Read trên phone giữ cuộn ngang code và bỏ gradient ở cả hai mép', async ({ page }) => {
   await openApp(page, `# Command\n\n\`\`\`sh\nmdprev ${'--output very-long-filename.md '.repeat(5)}\n\`\`\`\n\n\`\`\`\necho OK\n\`\`\`\n`);
   await viewTab(page, 'Read').tap();
   const code = page.locator('.pv-out .cb > pre');
   const long = code.first();
   await expect(long).toHaveClass(/astro-code/);
   expect(await long.evaluate((el) => el.scrollWidth)).toBeGreaterThan(await long.evaluate((el) => el.clientWidth));
-  const start = await codeEdges(page, long);
-  expect(Math.abs(start.left - start.mid)).toBeLessThanOrEqual(2);
-  expect(Math.abs(start.right - start.mid)).toBeGreaterThan(5);
+  const expectClearEdges = async (pre: Locator) => {
+    await expect(pre).toHaveCSS('background-image', 'none');
+    const { left, mid, right } = await codeEdges(page, pre);
+    expect(Math.abs(left - mid)).toBeLessThanOrEqual(2);
+    expect(Math.abs(right - mid)).toBeLessThanOrEqual(2);
+  };
+  await expectClearEdges(long);
   await capture(page, '04-code-scroll');
   await long.evaluate((el) => { el.scrollLeft = el.scrollWidth; });
-  const end = await codeEdges(page, long);
-  expect(Math.abs(end.left - end.mid)).toBeGreaterThan(5);
-  expect(Math.abs(end.right - end.mid)).toBeLessThanOrEqual(2);
-  const short = await codeEdges(page, code.last());
-  // Gradient và nền phẳng có thể lệch 1–2 mức RGB khi trình duyệt lượng tử hóa.
-  expect(Math.abs(short.left - short.mid)).toBeLessThanOrEqual(2);
-  expect(Math.abs(short.right - short.mid)).toBeLessThanOrEqual(2);
+  await expect.poll(() => long.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
+  await expectClearEdges(long);
+  await expectClearEdges(code.last());
   await page.emulateMedia({ media: 'print' });
   await expect(long).toHaveCSS('background-image', 'none');
 });
 
-test('Zen Read thu pill sau khi cuộn, gọi lại và đổi sang Write', async ({ page }) => {
+test('Zen Read ẩn pill sau khi cuộn, chạm để hiện lại và đổi sang Write', async ({ page }) => {
   await openApp(page, '# Reading notes\n\n' + 'Keep the reading area clear across the full page.\n\n'.repeat(50));
   await viewTab(page, 'Read').tap();
   await enterZen(page, { touch: true });
   const pill = page.locator('.zc-top');
   const out = page.locator('.pv-out');
   const write = pill.getByRole('button', { name: 'Write in Zen', exact: true });
-  const recall = pill.getByRole('button', { name: 'Show Zen controls' });
   await assertTouchSize(write);
   await assertTouchSize(pill.getByRole('button', { name: 'Exit Zen', exact: true }));
   const outBox = await out.boundingBox();
   await out.evaluate((el) => { el.scrollTop = 350; });
-  await expect(recall).toBeVisible();
-  await assertTouchSize(recall);
   await expect(write).toBeHidden();
   expect(await out.boundingBox()).toEqual(outBox);
-  await recall.tap();
+  await out.tap({ position: { x: 30, y: 200 } });
   await expect(write).toBeVisible();
   await capture(page, '05-zen-pill');
   await write.tap();

@@ -1,5 +1,5 @@
 import { expect, test, devices, type Page } from '@playwright/test';
-import { fileMenu, openPhoneKeySheet, ready, viewOptions, viewTab } from './helpers';
+import { openPhoneKeySheet, ready, openView, phoneFile, viewTab } from './helpers';
 import { TOOLS } from '../src/components/islands/studio-tools';
 
 /** Điện thoại: vùng chạm 44px, sheet full width, chrome nhường chỗ khi gõ. */
@@ -27,17 +27,17 @@ test('điện thoại: Entry và header compact có vùng chạm 44px, sheet Vie
   await expect(header).toBeVisible();
   const height = (await header.boundingBox())!.height;
   expect(height).toBe(48);
-  for (const n of ['Documents', 'File menu']) {
+  for (const n of ['Documents', 'File and view']) {
     const box = (await header.getByRole('button', { name: n }).boundingBox())!;
     expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
   }
   const mode = viewTab(page, 'Read');
-  await expect(mode.locator('svg')).toBeVisible();
+  await expect(mode).toHaveAccessibleName('Read');
+  await expect(mode).toHaveText('');
   expect((await mode.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   await expect(page.getByRole('button', { name: 'View options', exact: true })).toBeHidden(); // vào menu File
-  await fileMenu(page).click();
-  await viewOptions(page).click();
-  const b = (await page.locator('.pv-menu-view').boundingBox())!;
+  await openView(page);
+  const b = (await phoneFile(page).boundingBox())!;
   expect(Math.round(b.x), 'sheet View sát mép trái').toBe(0);
   expect(Math.round(b.width), 'sheet View full width').toBe(390);
   await ctx.close();

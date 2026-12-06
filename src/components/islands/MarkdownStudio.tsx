@@ -20,9 +20,9 @@ import { focusPreviewOverflow, watchBrokenPreviewImages } from './preview-dom';
 import { num, cols, lineOf, docTitle, sentence } from '../../lib/studio/display-text';
 import { recentAge, recentDocuments } from '../../lib/studio/recent';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { isDark, setDark } from '../../lib/prefs';
+import { isDark, readNavMode, setDark, writeNavMode, type NavMode } from '../../lib/prefs';
 import { emit, on } from '../../lib/bus';
-import { backFromSheet, consumeSheetPop, layerNavigation, layerRequests, nativeLayer, nativeLayerUrl, navigateNativeLayers } from './studio-layers';
+import { backFromSheet, consumeSheetPop, enterSheet, holdSheetEntry, layerNavigation, layerRequests, nativeLayer, nativeLayerUrl, navigateNativeLayers } from './studio-layers';
 import { DocName } from './StudioDocName';
 import { StudioTabs } from './StudioTabs';
 import { MAX_TABS, activate, moveTab as moveTabIn, closeTab as closeTabIn, getActive, isPristine, openTab as openTabIn, reopenClosed, loadTabRecord, renameTab as renameTabIn, displayNames, isChangedVsFile, restore as restoreTabs, updateTab, type Tab, type TabsState } from '../../lib/studio/tabs';
@@ -77,8 +77,9 @@ import { listenForTabSave, useTabRecords } from './useTabRecords';
 import { createStudioFileIO, droppedFiles, type FsHandle, type PendingFile } from './studio-file-io';
 import { useStudioShortcuts, type StudioShortcutActions } from './useStudioShortcuts';
 import { createStudioDownloadItems } from './studio-export';
-import { useZenChrome } from './useZenChrome';
 import { useFormattingToolbar } from './studio-formatting-toolbar';
+import { PhoneFilename } from './PhoneFilename';
+import { PhoneHeader } from './PhoneHeader';
 import { renderFiles } from './studio-file-menus';
 import { phoneSelection } from './phone-selection';
 import { renderPhoneKeys, usePhoneKeys, usePhoneKeyEffects } from './studio-phone-keys';
@@ -90,6 +91,9 @@ type DocStyle = 'default' | 'paper' | 'compact';
 const DOC_STYLES: DocStyle[] = ['default', 'paper', 'compact'];
 const DOC_LABEL: Record<DocStyle, string> = { default: 'Default', paper: 'Paper', compact: 'Compact' };
 const CLEAR_NOTICE = 'Cleared the document';
+const SAMPLE_NOTICE = 'Sample loaded. Edit it or choose Clear sample in File.';
+const loadPhoneFile = () => import('./MobileFileSheet');
+const warmPhoneFile = () => { void loadPhoneFile().catch(() => {}); };
 const DOC_HINT: Record<DocStyle, string> = { default: 'balanced', paper: 'serif, long reads', compact: 'specs, tables' };
 const SPELL_LABEL: Record<Spell, string> = { off: 'Off', en: 'English' };
 const SPELLS: Spell[] = ['off', 'en'];
@@ -125,7 +129,10 @@ export default function MarkdownStudio() {
   const undo = useTabUndo(src, () => ta.current, canPersistTabs);
   const [view, setView] = useState<View>(() => (matchMedia('(min-width: 960px)').matches ? 'split' : 'src')); // điện thoại: vào Edit (khách mới thấy thẻ chào trên tờ giấy trống; trước đây mở ở Read để xem bài mẫu, giờ không còn bài mẫu mặc định)
   const { load: loadLayer, invalidate, current: layerToken } = layerRequests;
-  const [menu, updateMenu] = useState<'' | 'file' | 'export' | 'output' | 'view' | 'open' | 'keys'>('');
+  const [menu, updateMenu] = useState<'' | 'file' | 'export' | 'output' | 'view' | 'open' | 'keys' | 'phone-file'>('');
+  const [FileSheet, setFileSheet] = useState<typeof import('./MobileFileSheet').default>();
+  const phoneFileStart = useRef<'file' | 'template'>('file');
+  const phoneFileButton = useRef<HTMLButtonElement>(null);
   const setMenu: typeof updateMenu = (next) => { invalidate(); updateMenu(next); };
   const [Output, setOutput] = useState<typeof import('./MobileOutput').default>();
   const [selMenu, setSelMenu] = useState(false); // menu ⋯ (Transform) của thanh nổi khi chọn chữ
@@ -136,6 +143,7 @@ export default function MarkdownStudio() {
   const histSub = useRef<'changes' | 'history'>('changes');
   const [InspC, setInspC] = useState<ComponentType<any> | null>(null);
   const inspOpener = useRef<HTMLElement | undefined>(undefined);
+  const inspHeading = useRef<HTMLElement | undefined>(undefined);
   const toggleInsp = (opener?: HTMLElement) => {
     const n = !inspOpen;
     if (n && inspAvail && !slots.aa) resetFind();
@@ -189,7 +197,7 @@ export default function MarkdownStudio() {
   baseRef.current = base;
   const setBase = (b: string | null) => { baseRef.current = b; setBaseState(b); if (!canWrite.current) return; if (b) writeString(KEYS.mdBase, b); else removeKey(KEYS.mdBase); }; // cửa sổ chỉ đọc không ghi khoá dùng chung
   const nav = useRef<{ stack: string[]; i: number }>({ stack: [], i: -1 });
-  const [navTick, setNavTick] = useState(0);
+  const [, setNavTick] = useState(0);
   const pendingHash = useRef('');
   const loadingUrl = useRef(false);
   const [find, setFind] = useState({ open: false, q: '', r: '', regex: false, cs: false, idx: 0 });
@@ -337,9 +345,10 @@ export default function MarkdownStudio() {
   const gut = useRef<HTMLDivElement>(null);
   const out = useRef<HTMLDivElement>(null);
   const doc = useRef<HTMLElement>(null);
-  const { dt, dtx, implicit, slideDt, readDark, themeOf } = useDocumentTheme();
-  const file = useRef<HTMLInputElement>(null);
   const root = useRef<HTMLDivElement>(null);
+  const slots = useAppBarSlots(root);
+  const { dt, dtx, exportDt, implicit, dark: phoneDark, slideDt, readDark, themeOf } = useDocumentTheme(slots.narrow);
+  const file = useRef<HTMLInputElement>(null);
   const findInput = useRef<HTMLInputElement>(null);
   const focusFindOnOpen = useRef(false);
   const findOpener = useRef<HTMLElement | null>(null);
@@ -380,11 +389,8 @@ export default function MarkdownStudio() {
   const zCopyTimer = useRef(0);
   const zChromeToggled = useRef(false);
   const twRef = useRef(zp.tw); twRef.current = zp.tw;
-  const [zProg, setZProg] = useState<number | null>(null); // % đã đọc ở mặt Read
-  const [zDark, setZDark] = useState(false);
   const [zr, setZr] = useState(false); // zen đang ở mặt ĐỌC (bản xem đã dựng) thay vì mặt VIẾT
   const zrRef = useRef(false); zrRef.current = zr; // caret() đọc qua ref (listener selectionchange đăng ký một lần)
-  const [zShow, setZShow] = useState(true); // card thống kê của zen đang hiện (mờ đi khi đang gõ)
   const [zMenu, setZMenu] = useState(false); // popover cài đặt zen (nút ⋯)
   const zMenuRef = useRef(false); zMenuRef.current = zMenu; // Esc đóng bảng cài đặt Zen trước, lần sau mới thoát Zen (listener đăng ký một lần nên đọc qua ref)
   const [zSel, setZSel] = useState<{ s: number; e: number } | null>(null); // vùng đang bôi đen trong zen
@@ -422,7 +428,6 @@ export default function MarkdownStudio() {
   const win = wrapped ? { from: 0, to: lineCount } : viewport;
   const derivedName = useMemo(() => fileNameOf(lazy), [lazy]);
   const fileName = custom || derivedName;
-  const fileExtension = /\.[^./]+$/.exec(fileName)?.[0] ?? '';
   // tab trình duyệt hiện tên tài liệu (chỉ ở /app/; trang chủ giữ tiêu đề SEO)
   // tiêu đề tab "thật" của trang, in tạm đổi document.title để PDF có tên đẹp rồi trả về đúng giá trị này (không chụp lại title hiện tại: bấm in hai lần liên tiếp sẽ chụp nhầm tên tạm)
   const baseTitle = useRef(document.title);
@@ -586,7 +591,7 @@ export default function MarkdownStudio() {
   const skillMode = ws !== null && ws.origin.kind === 'skill-copy'; // vault (mục 2) dùng Inspector của tài liệu; đang sửa một bản sao skill: Inspector có tab Overview · Findings · Outline
   const inspOpen = skillMode ? inspOpenSkill : inspOpenDoc;
   const inspTab = skillMode ? inspTabSkill : inspTabDoc;
-  const { html, domHtml, heads, outlineHeads, fm, busy, pvStale, setPvStale, openDetails, fullHtml, commitDom, setExtBlocked, allowImages, blockedN } = usePreviewRender({
+  const { html, domHtml, heads, deck, outlineHeads, fm, busy, pvStale, setPvStale, openDetails, fullHtml, commitDom, setExtBlocked, allowImages, blockedN } = usePreviewRender({
     src, documentVersion, base, baseRef, vault: vctx, out, doc, canWrite, needsDom: view !== 'src' || zen || (inspOpen && inspTab === 'notes'), readDark, paperKey: dtx?.t.paper ?? '', onHome, onRemove: undo.domRemoved,
     saveDraft: () => {
       const writing = !wsOnRef.current && !wsBusyRef.current && canWrite.current; // chưa giữ khoá / chỉ đọc: không ghi nên không báo "Saved"
@@ -636,7 +641,26 @@ export default function MarkdownStudio() {
 
   /** Thông báo ngắn ở thanh trạng thái: viết hoa toàn bộ trong mã, hiện dạng câu (từ viết tắt URL, HTML, PDF, MD giữ nguyên). */
   const flashTimer = useRef(0);
-  const say = (t: string) => { clearTimeout(flashTimer.current); setFlash(t.startsWith('Download requested') ? t : sentence(t)); flashTimer.current = window.setTimeout(() => setFlash(''), 2000); };
+  const say = (t: string, duration?: number) => {
+    const sample = t === SAMPLE_NOTICE;
+    clearTimeout(flashTimer.current);
+    setFlash(sample || duration || t.startsWith('Download requested') ? t : sentence(t));
+    flashTimer.current = window.setTimeout(() => setFlash(''), duration ?? (sample ? 8000 : 2000));
+  };
+  const sayOpened = (text: string, name: string) => say('Opened ' + (name || fileNameOf(text)), 3000);
+  useEffect(() => {
+    if (flash !== SAMPLE_NOTICE) return;
+    const dismiss = () => setFlash((value) => value === SAMPLE_NOTICE ? '' : value);
+    const opts = { capture: true, passive: true };
+    document.addEventListener('pointerdown', dismiss, opts);
+    document.addEventListener('keydown', dismiss, opts);
+    document.addEventListener('wheel', dismiss, opts);
+    return () => {
+      document.removeEventListener('pointerdown', dismiss, true);
+      document.removeEventListener('keydown', dismiss, true);
+      document.removeEventListener('wheel', dismiss, true);
+    };
+  }, [flash]);
 
   const { winRef, updateWin } = useEditorSizing({ ta, root, zen, wrapped, lh, lineCount, view, eds, setMetrics, setWin });
 
@@ -645,7 +669,16 @@ export default function MarkdownStudio() {
   // lúc nạp bản sao chưa đặt tiêu đề (tên bài nháp cũ không được lộ ra tab)
   useEffect(() => { if (!document.querySelector('.home-tool') && !wsBusy) { document.title = `${fileName || 'Untitled'} · mdprev`; baseTitle.current = document.title; } }, [fileName, wsBusy]);
   const [skillRep, setSkillRep] = useState<import('../../lib/skills/types').SkillReport | null | undefined>(undefined); // undefined = chưa quét xong (khác null = bản sao không có SKILL.md)
-  const slots = useAppBarSlots(root);
+  const [navMode, setNavMode] = useState(readNavMode);
+  const changeNavMode = (mode: NavMode) => { setNavMode(mode); writeNavMode(mode); };
+  const [SectionNav, setSectionNav] = useState<typeof import('./SectionNav').default>();
+  const sectionNav = !!slots.phone && (zen ? zr : view === 'pv') && navMode !== 'hidden' && !pvStale && !!src.trim();
+  useEffect(() => {
+    if (sectionNav && !SectionNav) void import('./SectionNav').then((m) => setSectionNav(() => m.default), () => {});
+  }, [sectionNav, SectionNav]);
+  const renderSectionNav = (openOutline: (opener: HTMLElement) => void, onStep?: () => void) =>
+    sectionNav && SectionNav && <SectionNav key={documentVersion.current} out={out} doc={doc}
+      mode={navMode} heads={heads} name={fileName} onActive={setActive} jump={rd.jump} openOutline={openOutline} onStep={onStep} />;
   const phoneOutput = slots.phone && menu === 'output';
   // inspector hiển thị ở mọi độ rộng (từ 900px là panel bên phải, dưới đó là một pane thay Edit/Read) và vắng trong Zen
   const inspAvail = !zen;
@@ -849,7 +882,7 @@ export default function MarkdownStudio() {
     scheduleUi();
   };
 
-  const { canUndo, canRedo } = undo.availability();
+  const { canUndo, canRedo } = slots.phone && view === 'pv' ? { canUndo: false, canRedo: false } : undo.availability();
   /** Áp một sửa đổi qua lịch sử undo gốc của trình duyệt: chỉ thay đoạn khác nhau bằng `insertText`. */
   const commit = (r: Edit, replace?: ReturnType<typeof diffSpan>) => {
     const t = ta.current; if (!t || roRef.current) return;
@@ -1113,6 +1146,7 @@ export default function MarkdownStudio() {
 
   // ---- bản xem ----
   function trackActive() {
+    if (sectionNav && SectionNav) return;
     cancelAnimationFrame(raf.current);
     raf.current = requestAnimationFrame(() => {
       const o = out.current, d = doc.current; if (!o || !d) return;
@@ -1135,11 +1169,27 @@ export default function MarkdownStudio() {
     rd.jump(el, true);
     if (view === 'split' && h.line) goToLine(h.line);
     clearFilter();
+    return el;
+  };
+  const focusInspHeading = () => {
+    const heading = inspHeading.current;
+    inspHeading.current = undefined;
+    if (!heading?.isConnected) return false;
+    heading.tabIndex = -1;
+    heading.focus({ preventScroll: true });
+    return true;
   };
   /** Chọn một mục của Outline: Edit đưa con trỏ tới dòng, các chế độ khác cuộn bản xem. Dưới 900px Inspector phủ lên nội dung nên đóng nó để thấy chỗ vừa nhảy tới. */
   const pickHead = (h: Head) => {
     if (view === 'src') { goFromInspector(h.line); clearFilter(); }
-    else { if (inspCover) toggleInsp(); jumpTo(h); }
+    else {
+      if (inspCover) toggleInsp();
+      const heading = jumpTo(h);
+      if (inspCover && view === 'pv' && heading) {
+        inspHeading.current = heading;
+        if (!slots.phone) requestAnimationFrame(focusInspHeading);
+      }
+    }
   };
   const goFromInspector = (line?: number) => {
     const focus = () => { if (line === undefined) backToEditor(); else goToLine(line); };
@@ -1254,7 +1304,7 @@ export default function MarkdownStudio() {
     zenHomeOffset.current = root.current?.closest('.home-tool') ? scrollY : null;
     zChromeToggled.current = false; setZCopied('');
     prevView.current = view; prevTop.current = ta.current?.scrollTop ?? 0;
-    zenStart.current = { w: st.words, t: Date.now(), chrome: zp.chrome }; setZr(view !== 'src'); setZShow(true); setZMenu(false); setZSel(null); // Zen mở đúng mặt đang dùng: Edit vào Write, Read/Split vào Read; Alt+V hay nút Write/Read để đổi
+    zenStart.current = { w: st.words, t: Date.now(), chrome: zp.chrome }; setZr(view !== 'src'); setZMenu(false); setZSel(null); // Zen mở đúng mặt đang dùng: Edit vào Write, Read/Split vào Read; Alt+V hay nút Write/Read để đổi
     setView('src'); setZen(true); setMenu('');
     rootEl.setAttribute('data-focus', '1');
   };
@@ -1325,7 +1375,6 @@ export default function MarkdownStudio() {
     const left = r.left + (Math.abs(a.top - b.top) < 2 ? (a.x + b.x) / 2 : r.width / 2);
     setZSelPos(bottom < 0 || top > innerHeight ? null : { left, top, bottom }); // vùng chọn cuộn khỏi màn hình thì ẩn
   }, [zen, zr, zSel, zTick, src, zp.face]);
-  useZenChrome(zen, zr, html, out, zCopyTimer, setZShow, setZMenu, setZDark, setZProg);
   const chooseView = (v: View) => { if (zen) { document.documentElement.removeAttribute('data-focus'); setZen(false); } setView(v); };
 
   // ---- tài liệu: thay thế (có chỗ lui), file trên máy, chia sẻ ----
@@ -1421,6 +1470,7 @@ export default function MarkdownStudio() {
       const s = activate({ ...current, tabs: current.tabs.map((tab) => tab === latest ? loaded : tab) }, id);
       setTabs(s); persistTabs(s); // chọn tab mới khi đã nạp xong, lưu ngay tab vừa rời
       applyTab(loaded); ready?.();
+      if (isPhoneWidth()) sayOpened(loaded.text ?? '', loaded.name);
     });
   };
   const closeTabAt = (id: string) => {
@@ -1481,6 +1531,7 @@ export default function MarkdownStudio() {
       if (r.id === null) { say(`TOO MANY TABS (${MAX_TABS}) · CLOSE ONE FIRST`); return; }
       const placed = moveTabIn(r.state, r.id, r.state.tabs.findIndex((x) => x.id === id) + 1); // ngay sau tab gốc
       setTabs(placed); persistTabs(placed); setTabToast(null); applyTab(getActive(placed));
+      if (isPhoneWidth()) sayOpened(src0.text ?? '', copy);
     });
   };
   const reopenTab = (id = tabsRef.current.closed[0]?.id) => {
@@ -1515,7 +1566,8 @@ export default function MarkdownStudio() {
       else handles.current.delete(openedFile.id);
       applyTab(openedFile, true);
       if (isPhoneWidth()) { if (opts.view) chooseView(opts.view); dismissWelcome(); }
-      say(name);
+      if (isPhoneWidth()) sayOpened(clean, nm0 ?? '');
+      else say(name);
       return;
     }
     documentVersion.current++;
@@ -1542,7 +1594,9 @@ export default function MarkdownStudio() {
     if (wsOnRef.current || wsBusyRef.current) { setCustom(nm ?? ''); }
     else if (nm) { setCustom(nm); writeString(KEYS.mdName, nm); } else { setCustom(''); removeKey(KEYS.mdName); }
     if (isPhoneWidth() && opts.view) chooseView(opts.view);
-    say(name);
+    if (isPhoneWidth() && name === 'SAMPLE') say(SAMPLE_NOTICE);
+    else if (isPhoneWidth() && !opts.inPlace && !opts.keepPrev && !name.startsWith('OPENED SHARED DOCUMENT')) sayOpened(clean, nm ?? '');
+    else say(name);
   }
   const { openRemote, goHistory } = createRemoteNavigation({
     baseRef, doc, pendingHash, loadingUrl, nav, dirty, jump: rd.jump, say, load, setNavTick,
@@ -1585,7 +1639,7 @@ export default function MarkdownStudio() {
     setUrlDlg(null); setUrlErr('');
     void openRemote(raw + (v.includes('#') ? v.slice(v.indexOf('#')) : ''), { push: true });
   };
-  const canBack = navTick >= 0 && nav.current.i > 0, canFwd = navTick >= 0 && nav.current.i >= 0 && nav.current.i < nav.current.stack.length - 1;
+  const canBack = nav.current.i > 0, canFwd = nav.current.i >= 0 && nav.current.i < nav.current.stack.length - 1;
   const prevTitle = () => { const t = docTitle(readString(KEYS.mdPrev) ?? ''); return t.length > 26 ? t.slice(0, 25) + '…' : t; };
   const restore = () => {
     const prev = readString(KEYS.mdPrev); if (prev === null) return;
@@ -1774,7 +1828,7 @@ export default function MarkdownStudio() {
   const pendingTheme = useRef<unknown>(null);
   /** Theme của người gửi chỉ áp cho lần xem này (không lưu), sau khi lọc. */
   const openShared = (t = pendingShare, th = pendingTheme.current) => { if (t === null) return; setPendingShare(null); setXd(null); load(t, th ? 'OPENED SHARED DOCUMENT · WITH THE SENDER\'S THEME' : 'OPENED SHARED DOCUMENT'); setExtBlocked(true); if (th) themeOf(th, false); };
-  useDocumentAppearance(out, doc, dt, dtx, implicit, view, zen, zr);
+  useDocumentAppearance(out, doc, dt, dtx, zen, zr);
   // PWA: service worker (chỉ bản build, chỉ nơi an toàn: HTTPS hay localhost). Lõi được cache khi cài; phần nạp động tải nền sau 5 giây nếu online và không tiết kiệm dữ liệu
   const [online, setOnline] = useState(() => navigator.onLine);
   useEffect(() => {
@@ -1827,7 +1881,7 @@ export default function MarkdownStudio() {
   const warmHtmlExport = () => { void loadHtmlCss(); };
   const outputHtml = () => fullHtml(!!slots.phone);
   const downloadItems = createStudioDownloadItems({
-    fileName, withExt, src, base, compact: !!slots.phone, docStyle, dtx, fullHtml: outputHtml, loadHtmlCss, say,
+    fileName, withExt, src, base, compact: !!slots.phone, docStyle, dtx: exportDt, fullHtml: outputHtml, loadHtmlCss, say,
     // Giữ thứ tự dynamic import trong chunk Studio.
     loadExportMore: () => import('../../lib/studio/export-more'),
     loadDocx: () => Promise.all([import('../../lib/studio/docx'), import('../../lib/studio/raster')]),
@@ -1854,8 +1908,8 @@ export default function MarkdownStudio() {
     void Promise.all([outputHtml(), import('./studio-print')]).then(([h, { printSlideDeck, printDocument }]) => {
       if (valid && !valid()) return;
       const context = { fileName, baseTitle, ta, say, valid };
-      if (mode === 'slides') printSlideDeck(h, { ...context, docStyle, slideDt, closeMenu: () => setMenu('') });
-      else { commitDom(h); printDocument(mode, { ...context, setPrintToc }); }
+      if (mode === 'slides') printSlideDeck(h, { ...context, docStyle, slideDt: exportDt, closeMenu: () => setMenu('') });
+      else { commitDom(h); printDocument(mode, { ...context, setPrintToc }, exportDt !== dtx ? exportDt : null); }
     }).catch(() => say('PRINT FAILED'));
   }
 
@@ -1902,7 +1956,8 @@ export default function MarkdownStudio() {
     readFind.current?.close(false);
     closeFind(false);
   }
-  const hideEditorFind = menu === 'file' || (!!menu && !slots.aa);
+  const fileMenuOpen = menu === 'file' || menu === 'phone-file';
+  const hideEditorFind = fileMenuOpen || (!!menu && !slots.aa);
   useLayoutEffect(() => {
     if (!find.open || hideEditorFind || !focusFindOnOpen.current) return;
     focusFindOnOpen.current = false;
@@ -2007,6 +2062,10 @@ export default function MarkdownStudio() {
   act.current = { toggleZen, zen, zenKey, save, openRail, openFind, dismissOverlay, cancelPending: invalidate, cmd: act.current.cmd, size: psz.step };
   useStudioShortcuts(act, tabAct, tabsRef);
   useEffect(() => {
+    if (menu === 'phone-file') {
+      if (!slots.phone) setMenu('');
+      return;
+    }
     if (menu === 'output' || (menu === 'export' && slots.phone)) {
       if (!phoneOutput) setMenu('');
       return;
@@ -2051,6 +2110,11 @@ export default function MarkdownStudio() {
     if (c.startsWith('transform-')) { runTransform(c.slice(10) as TransformId); return; }
     if (c.startsWith('template-')) { newFromTemplate(c.slice(9)); return; }
     if (c.startsWith('table:')) { const t = ta.current; if (t && tableCellAt(t.value, t.selectionStart)) runTableOp(c.slice(6) as TableOp); else say('PUT THE CURSOR IN A TABLE FIRST'); return; }
+    if (c.startsWith('section-nav:')) {
+      const mode = c.slice(12);
+      if (mode === 'auto' || mode === 'always' || mode === 'hidden') changeNavMode(mode);
+      return;
+    }
     if (c.startsWith('zen-set:')) {
       const [, k, v] = c.split(':');
       const ok: Record<string, readonly string[]> = { chrome: ['auto', 'always', 'hidden'], tw: ['center', 'third', 'free'], focus: ['paragraph', 'sentence'], dim: ['off', 'soft', 'strong'], face: ['sans', 'mono', 'openmono'], size: ['s', 'm', 'l'], col: ['narrow', 'normal', 'wide'], copy: ['md', 'rich', 'plain'] };
@@ -2062,7 +2126,7 @@ export default function MarkdownStudio() {
       history: () => { if (inspAvail && !skillMode) openInspTab('history'); else toggleHistory(); }, images: openAssets,
       zen: toggleZen, 'zen-read': () => { if (!act.current.zen) toggleZen(); setZr(true); }, 'zen-write': () => { if (!act.current.zen) toggleZen(); setZr(false); }, 'new': newDoc, 'reopen-tab': reopenTab, 'close-tab': () => closeTabAt(tabsRef.current.activeId), 'next-tab': () => tabAct.current.step(1), 'prev-tab': () => tabAct.current.step(-1), clear: clearDoc, sample: loadSample,
       sync: toggleSync,
-      install: installApp, 'open-url': openFromUrl, template: () => { setMenu('file'); setTplOpen(true); }, find: openFind, jump: openRail, save: () => { void save(); }, 'export-md': ex('Download Markdown (.md)'), 'export-html': ex('HTML (.html)'), 'export-pdf': ex('PDF (print)'), 'export-pdf-toc': ex('PDF with contents'), 'export-docx': ex('Word (.docx)'), 'export-epub': ex('EPUB (.epub)'), 'export-tex': ex('LaTeX (.tex)'), 'export-textpack': ex('TextPack (.textpack)'), 'export-slides-pdf': ex('Slides PDF'),
+      install: installApp, 'open-url': openFromUrl, template: () => { if (mobileHeader) holdSheetEntry(() => openPhoneFile('template'), false); else { setMenu('file'); setTplOpen(true); } }, find: openFind, jump: openRail, save: () => { void save(); }, 'export-md': ex('Download Markdown (.md)'), 'export-html': ex('HTML (.html)'), 'export-pdf': ex('PDF (print)'), 'export-pdf-toc': ex('PDF with contents'), 'export-docx': ex('Word (.docx)'), 'export-epub': ex('EPUB (.epub)'), 'export-tex': ex('LaTeX (.tex)'), 'export-textpack': ex('TextPack (.textpack)'), 'export-slides-pdf': ex('Slides PDF'),
       'copy-md': ex('Copy Markdown'), 'copy-html': ex('Copy HTML'), 'copy-rich': ex('Copy rich text'), share: ex('Copy share link'), 'share-pw': ex('Share with password…'), theme: () => setXd({ k: 'theme', p: {} }), restore,
       'psize-up': () => psz.step(1, true), 'psize-down': () => psz.step(-1, true), 'present-here': () => present(true), 'zen-present': () => present(false), 'zen-present-here': () => present(true), 'doc-style': cycleDocStyle, authorship: toggleAuth, 'authorship-reset': () => { auth.current?.clear(); setAuthTick((n) => n + 1); say(auth.current ? 'AUTHORSHIP MARKS STARTED OVER' : 'TURN ON AUTHORSHIP MARKS FIRST'); }, 'writing-log-clear': () => { void import('../../lib/studio/writing-log').then((m) => { m.clearLog(); say('WRITING LOG CLEARED'); }); }, 'vault-folder': () => openVault(true), 'vault-zip': () => openVault(false), 'fix-trailing': fixTrailingNow, popout: popOut, spell: cycleSpell, width: toggleWide,
     };
@@ -2070,7 +2134,7 @@ export default function MarkdownStudio() {
   };
   act.current.cmd = studioCmd;
 
-  usePopoutChannel({ channel: popChan, latest, ta, lh, html, fm, title: custom ? custom.replace(/\.(md|markdown|txt)$/i, '') : titleOf(lazy), docStyle, dtx });
+  usePopoutChannel({ channel: popChan, latest, ta, lh, html, fm, title: custom ? custom.replace(/\.(md|markdown|txt)$/i, '') : titleOf(lazy), docStyle, dtx: exportDt });
 
   // ---- nhớ trạng thái giao diện (con trỏ, cuộn, chế độ xem): khôi phục khi tải lại, chỉ khi tài liệu chưa đổi ----
   const writeUi = () => {
@@ -2234,7 +2298,7 @@ export default function MarkdownStudio() {
   };
   const focusOutputInvoker = () => {
     const opener = menuOpener.current;
-    (opener?.getClientRects().length ? opener : document.querySelector<HTMLElement>('.pv-compact [aria-label="File menu"]'))?.focus({ preventScroll: true });
+    (opener?.getClientRects().length ? opener : document.querySelector<HTMLElement>('.pv-phone-file-go:not([data-phone-static] *)'))?.focus({ preventScroll: true });
   };
   const exportEl = renderExportMenu(slots.phone ? !!phoneOutput : menu === 'export', exportItems, setMenu, warmHtmlExport, !slots.aa, slots.phone ? openOutput : undefined);
 
@@ -2273,9 +2337,36 @@ export default function MarkdownStudio() {
   ) : null;
   const filesEl = renderFiles(!!ws, wsOpen, () => setWsOpen(!wsOpen), newDoc, () => setMenu(menu === 'open' ? '' : 'open'), openMenuEl);
   const [fileSlot] = useState<HTMLElement | null>(() => document.getElementById('appbar-slot-files'));
-  const mobileHeader = slots.phone && (!welcomeUp || ws || wsBusy);
+  const mobileHeader = slots.phone;
+  useLayoutEffect(() => {
+    const fallback = document.querySelector('[data-phone-static]');
+    const focused = document.activeElement as HTMLElement | null;
+    if (focused && fallback?.contains(focused)) {
+      slots.phone?.querySelector<HTMLElement>(`.pv-compact:not([data-phone-static]) [data-phone-action="${focused.dataset.phoneAction}"]`)
+        ?.focus({ preventScroll: true });
+    }
+    fallback?.remove();
+  }, [slots.phone]);
+  useEffect(() => {
+    const slot = slots.phone;
+    const action = slot?.dataset.pending;
+    if (!tabsReady || !slot || !action) return;
+    delete slot.dataset.pending;
+    slot.querySelector<HTMLButtonElement>(`[data-phone-action="${action}"]`)?.click();
+  }, [slots.phone, tabsReady]);
   const [Documents, setDocuments] = useState<typeof import('./MobileDocuments').default>();
   const [docsRequest, setDocsRequest] = useState(0);
+  const docsOpener = useRef<HTMLElement | null>(null);
+  const openPhoneFile = (face: 'file' | 'template' = 'file') => {
+    if (!mobileHeader) return;
+    setMenu('');
+    menuOpener.current = phoneFileButton.current;
+    loadLayer(loadPhoneFile(), (m) => {
+      phoneFileStart.current = face;
+      setFileSheet(() => m.default);
+      setMenu('phone-file');
+    }, () => say('COULD NOT LOAD FILE AND VIEW · TRY AGAIN'));
+  };
   const atDocuments = () => history.state?.mdprevDocuments === location.href;
   const loadDocuments = (open?: () => void) => {
     const entry = atDocuments() ? history.state : null;
@@ -2286,16 +2377,15 @@ export default function MarkdownStudio() {
       if (open || atDocuments()) { setDocuments(() => m.default); open?.(); }
     }, () => { cancel(); say('COULD NOT LOAD DOCUMENTS · TRY AGAIN'); }, cancel);
   };
-  const openDocuments = () => {
+  const openDocuments = (opener: HTMLElement | null = null) => {
     setMenu(''); resetFind();
     const replace = history.state?.mdprevSheet === 'inspector';
     if (replace) history.replaceState({ ...history.state, mdprevSheet: null }, '');
     const open = () => {
       if (!atDocuments()) {
-        const state = { ...history.state, mdprevDocuments: location.href };
-        if (replace) history.replaceState(state, '');
-        else history.pushState(state, '');
+        enterSheet({ mdprevSheet: null, mdprevDocuments: location.href }, replace);
       }
+      docsOpener.current = opener;
       setDocsRequest((n) => n + 1);
     };
     if (Documents) open();
@@ -2318,12 +2408,13 @@ export default function MarkdownStudio() {
       if (!Documents && atDocuments()) void loadDocuments();
       if (history.state?.mdprevSheet === 'output-action' && !xd) history.replaceState({ ...history.state, mdprevSheet: 'output' }, '');
       if (history.state?.mdprevSheet === 'output') openOutput(menuOpener.current);
+      if (history.state?.mdprevSheet === 'file' && !document.querySelector('.pv-file-sheet:modal')) openPhoneFile();
       if (history.state?.mdprevSheet === 'inspector' && inspAvail) (skillMode ? setInspOpenSkill : setInspOpenDoc)(true);
     };
     resume();
     window.addEventListener('popstate', resume);
     return () => window.removeEventListener('popstate', resume);
-  }, [slots.phone, tabsReady, Documents, Output, skillMode, inspAvail]);
+  }, [slots.phone, tabsReady, Documents, Output, skillMode, inspAvail, mobileHeader]);
   useLayoutEffect(() => {
     if (!xd || history.state?.mdprevSheet !== 'output-action') return;
     const close = () => { setXd(null); focusOutputInvoker(); };
@@ -2332,6 +2423,7 @@ export default function MarkdownStudio() {
   }, [xd]);
   const saveFailed = !saveInfo.ok || (slots.phone && !ws && !wsBusy && tabSaveFailed(tabsS.activeId));
   const fileWriteFailed = slots.phone && failedFile === documentVersion.current;
+  const phoneSaved = !welcomeUp && !dirty && !saveFailed && !fileWriteFailed;
   const saveLabel = saveFailed ? 'Not saved' : fileWriteFailed ? 'File write failed' : fh.current ? (dirty ? 'Unsaved changes to file' : 'Saved to file')
     : saved !== null ? (dirty ? 'Edited · original file unchanged' : 'Opened from file')
     : base ? (src === baseline ? 'From URL' : 'From URL · edited copy here') : 'In this browser only';
@@ -2339,44 +2431,21 @@ export default function MarkdownStudio() {
   const fileUp = !!fileSlot && matchMedia('(min-width: 900px)').matches; // desktop: File nằm hàng 1 cạnh New/Open
   const fileMenuEl = (
             <span class="pv-menuwrap pv-menuwrap-l">
-              <button type="button" class={fileUp ? 'appbar-btn appbar-act' : 'pv-btn pv-ic'} aria-haspopup="dialog" aria-expanded={menu === 'file'} aria-label="File menu" title="File menu: save, find and more" onClick={() => setMenu(menu === 'file' ? '' : 'file')}>{mobileHeader ? <Icon n="dots" s={20} /> : <>{!fileUp && <Icon n="ffile" s={14} />}<span class={fileUp ? 'lbl' : 'pv-fl'} aria-hidden="true">File</span>{fileUp ? <Icon n="chev" s={14} /> : <Icon n="chev" />}</>}</button>
+              <button type="button" class={fileUp ? 'appbar-btn appbar-act' : 'pv-btn pv-ic'} aria-haspopup="dialog" aria-expanded={menu === 'file'} aria-label="File menu" title="File menu: save, find and more" onClick={() => setMenu(menu === 'file' ? '' : 'file')}>{!fileUp && <Icon n="ffile" s={14} />}<span class={fileUp ? 'lbl' : 'pv-fl'} aria-hidden="true">File</span>{fileUp ? <Icon n="chev" s={14} /> : <Icon n="chev" />}</button>
               {menu === 'file' && (
                 <div class="pv-menu pv-menu-file" role="dialog" aria-label="File" aria-modal={!slots.aa || undefined}>
-                  {mobileHeader && <button type="button" onClick={() => openOutput(menuOpener.current)}>Output and share</button>}
-                  {mobileHeader && !ws && !!src && <button type="button" disabled={!canEdit()} onClick={pasteFromClipboard}>Replace with clipboard…</button>}
-                  <div class="pv-menu-doc"><b>{fileName}</b>{!mobileHeader && <span>{dirty ? 'Unsaved changes' : saveInfo.ok ? (saveInfo.t ? `Saved ${saveInfo.t} in this browser` : 'Saved in this browser') : 'Not saved: browser storage is full or blocked'}</span>}</div>
+                  <div class="pv-menu-doc"><b>{fileName}</b><span>{dirty ? 'Unsaved changes' : saveInfo.ok ? (saveInfo.t ? `Saved ${saveInfo.t} in this browser` : 'Saved in this browser') : 'Not saved: browser storage is full or blocked'}</span></div>
                   {fh.current && <button type="button" onClick={() => { setMenu(''); void save(); }}>Save<span>⌘/Ctrl+S</span></button>}
                   <button type="button" onClick={() => { void saveAs(); }}>Save as…</button>
                   <div class="pv-menu-sep" role="separator" />
                   <button type="button" aria-expanded={tplOpen} onClick={(ev) => { if (performance.now() - tplHover.current > 600) { setTplOpen(!tplOpen); sheetTop(ev.currentTarget as HTMLElement); } }} onPointerEnter={(e) => { if (e.pointerType === 'mouse' && !tplOpen) { tplHover.current = performance.now(); setTplOpen(true); } }}>New from template<span aria-hidden="true">{tplOpen ? '▾' : '▸'}</span></button>
                   {tplOpen && TEMPLATES.map((t) => <button key={t.id} type="button" class="pv-menu-sub" title={t.hint} onClick={() => newFromTemplate(t.id)}>{t.label}</button>)}
                   <button type="button" onClick={() => { setMenu(''); openAssets(); }} title="Pasted images, stored in this browser">Images…</button>
-                  {!ws && <button type="button" class="pv-menu-phone" onClick={() => { setMenu(''); newDoc(); }}>New tab</button>}
-                  <button type="button" class="pv-menu-phone" onClick={() => setMenu('view')}>View options<span aria-hidden="true">▸</span></button>
-                  {mobileHeader && <>
-                    <p class="pv-menu-note">Ln {pos.ln}, Col {pos.col}{!online && ' · Offline'}</p>
-                    {lineIssue && <button type="button" onClick={(ev) => { setMenu(''); openInspTab('checks', pos.ln, ev.currentTarget); }}>Issue on this line: {lineIssue[0]}</button>}
-                    <button type="button" onClick={() => { setMenu(''); toggleZen(); }}>Zen</button>
-                    <button type="button" onClick={(ev) => { setMenu(''); openInspTab('outline', undefined, ev.currentTarget); }}>Document tools</button>
-                    <button type="button" onClick={() => {
-                      setMenu('');
-                      menuOpener.current?.focus({ preventScroll: true });
-                      emit('search', true);
-                    }}>Commands (Palette)</button>
-                    {base && <a class="pv-menu-link" href={base} target="_blank" rel="noreferrer">Open original URL</a>}
-                    {canBack && <button type="button" onClick={() => { setMenu(''); goHistory(-1); }}>Previous source</button>}
-                    {canFwd && <button type="button" onClick={() => { setMenu(''); goHistory(1); }}>Next source</button>}
-                    {onHome && <a class="pv-menu-link" href="#about" onClick={() => setMenu('')}>About · What is mdprev?</a>}
-                  </>}
-                  <button type="button" class="pv-menu-phone" onClick={() => { setMenu(''); openFind(); }}>Find</button>
-                  <button type="button" class="pv-menu-phone" onClick={() => present(false, menuOpener.current)}>Present</button>
-                  <button type="button" class="pv-menu-phone" disabled={!editing || !canUndo} onClick={() => { setMenu(''); undo.stepHistory(false); }}>Undo</button>
-                  <button type="button" class="pv-menu-phone" disabled={!editing || !canRedo} onClick={() => { setMenu(''); undo.stepHistory(true); }}>Redo</button>
                   {renderReopenRestore()}
                   <button type="button" onClick={() => { setMenu(''); installApp(); }} title="Install mdprev as an app; it then works offline">Install app</button>
                   <button type="button" onClick={() => { setMenu(''); loadSample(); }} title="A short document that shows what the editor can do">Sample</button>
                   {!ws && src.trim() !== '' && <button type="button" onClick={clearDoc} title="Remove all text. It stays in Open ▾ → Restore previous">Clear document</button>}
-                  {!mobileHeader && <p class="pv-menu-note">Your document is saved in this browser only. Save as… writes a file.</p>}
+                  <p class="pv-menu-note">Your document is saved in this browser only. Save as… writes a file.</p>
                 </div>
               )}
             </span>
@@ -2544,35 +2613,34 @@ export default function MarkdownStudio() {
       )}
       {!mobileHeader && barEl}
       <input ref={file} type="file" accept=".md,.markdown,.txt,.textpack,text/markdown,text/plain" hidden aria-label="Choose a Markdown file" onChange={(ev) => { const i = ev.target as HTMLInputElement; onFile(i.files?.[0]); i.value = ''; }} />
-      {mobileHeader && menu === 'view' && <div class="pv-phone-view">{aaEl}</div>}
-      {fileSlot && (!slots.phone || !mobileHeader) && createPortal(filesEl, fileSlot)}
-      {mobileHeader && slots.phone && createPortal(<div class="pv-compact">
-        <button type="button" class="pv-documents-go pv-btn pv-compact-title" aria-label={`${fileName}, Documents`} aria-haspopup="dialog" onClick={openDocuments}>
-          <Icon n="back" s={20} stroke={1.75} />
-          <strong title={fileName}><span>{fileName.slice(0, fileName.length - fileExtension.length)}</span>{fileExtension}</strong>
-          <i class="pv-save-dot" data-dirty={dirty || undefined} data-error={saveFailed || fileWriteFailed || undefined} aria-hidden="true" />
-          {(saveFailed || fileWriteFailed) && <small>{saveLabel}</small>}
-        </button>
-        <button type="button" class="pv-btn pv-outline-go" aria-label="Outline" aria-pressed={inspOpen} onClick={(ev) => toggleInspTab('outline', undefined, ev.currentTarget)}>
-          <Icon n="outline" s={20} stroke={1.75} />
-        </button>
-        <span role="group" aria-label="View mode">
-          <button type="button" class="pv-btn pv-mobile-mode" aria-label={view === 'pv' ? 'Edit' : 'Read'} onClick={() => chooseView(view === 'pv' ? 'src' : 'pv')}>
-            <Icon n={view === 'pv' ? 'pen' : 'book'} s={20} stroke={1.75} />
-          </button>
-        </span>
-        <button type="button" class="pv-btn appbar-theme" aria-label="Switch theme" onClick={() => setDark(!isDark())}>
-          <Icon n="moon" cls="ic-moon" s={20} /><Icon n="sun" cls="ic-sun" s={20} stroke={1.75} />
-        </button>
-        {fileMenuEl}
-      </div>, slots.phone)}
+      {fileSlot && (!slots.phone || menu === 'open') && createPortal(filesEl, fileSlot)}
+      {mobileHeader && createPortal(<PhoneHeader name={fileName} sample={src === SAMPLE} saved={phoneSaved}
+        editAction={welcomeUp || view === 'pv'} dark={phoneDark}
+        onDocuments={openDocuments} onFind={openFind} onTheme={() => setDark(!isDark())} onZen={toggleZen} onPresent={deck ? (opener) => present(false, opener) : undefined}
+        onMode={() => {
+          if (welcomeUp) { dismissWelcome(); chooseView('src'); ta.current?.focus(); }
+          else chooseView(view === 'pv' ? 'src' : 'pv');
+        }}
+        fileButton={phoneFileButton} fileOpen={menu === 'phone-file'} warmFile={warmPhoneFile} onFile={() => openPhoneFile()} />, mobileHeader)}
       {fileSlot && fileUp && createPortal(fileMenuEl, fileSlot)}
       {slots.aa && createPortal(aaEl, slots.aa)}
       {slots.ex && createPortal(exportEl, slots.ex)}
+      {mobileHeader && menu === 'phone-file' && FileSheet && <FileSheet name={fileName} initial={phoneFileStart.current} opener={phoneFileButton.current}
+        dismiss={() => setMenu('')} documents={() => openDocuments(phoneFileButton.current)} output={() => openOutput(phoneFileButton.current)}
+        outline={() => openInspTab('outline', undefined, phoneFileButton.current ?? undefined)} images={openAssets}
+        newTab={newDoc} template={newFromTemplate} saveAs={saveAs} clear={!ws && !!src.trim() && clearDoc}
+        sample={src === SAMPLE} editable={canEdit()} workspace={!!ws} paste={!ws && !!src && pasteFromClipboard}
+        issue={lineIssue && [lineIssue[0]!, () => openInspTab('checks', pos.ln, phoneFileButton.current ?? undefined)]}
+        commands={() => emit('search', true)} about={onHome}
+        status={editing ? `Ln ${pos.ln}, Col ${pos.col}${online ? '' : ' · Offline'}` : online ? '' : 'Offline'}
+        size={[psz.ps, psz.set]} style={[docStyle, setDocStyleSaved]} width={[wide, toggleWide]} navigator={[navMode, changeNavMode]}
+        editing={editing && { spell: [spell, setSpellSaved], wrap: [wrapOn, toggleWrap], lines: [lnOn, toggleLn],
+          pair: [pairOn, togglePair], authorship: [authOn, toggleAuth], undo: canUndo, redo: canRedo, stepHistory: undo.stepHistory }}
+        documentTheme={() => setXd({ k: 'theme', p: {} })} popout={popOut} zen={toggleZen} present={() => present(false, phoneFileButton.current)} />}
       {phoneOutput && Output && <Output items={exportItems} name={fileName} status={saveLabel}
         noted={!!readString(KEYS.mdNoted)?.includes(`"${tabsS.activeId}"`)} handle={canEdit() ? fh.current : null} save={fh.current && canEdit() ? save : undefined}
         opener={menuOpener.current} onClose={() => setMenu('')} />}
-      {Documents && <Documents request={docsRequest} compact={!!mobileHeader} status={saveLabel} tabs={tabsRef.current} items={tabItems} text={src} name={custom}
+      {Documents && <Documents request={docsRequest} invoker={docsOpener.current} compact={!!mobileHeader} status={saveLabel} tabs={tabsRef.current} items={tabItems} text={src} name={custom}
         workspace={!!ws} readOnly={!canEdit() || wsReadOnly} toast={tabToast} notice={/too many tabs|could not load/i.test(flash) ? flash : ''}
         onNew={newDoc} onOpen={ws ? undefined : openFile} onSwitch={(id, close) => switchTab(id, () => {
           close();
@@ -2594,6 +2662,10 @@ export default function MarkdownStudio() {
               <button type="button" disabled={!canEdit()} onClick={() => run(() => openVault(true))}>Open folder as vault…</button>
               <button type="button" disabled={!canEdit()} onClick={() => run(() => openVault(false))}>Open zip as vault…</button>
               {hasPrev && <button type="button" disabled={!canEdit()} onClick={() => run(restore)}>Restore previous</button>}
+              <button type="button" disabled={!canEdit()} onClick={() => run(loadSample)}>Load sample</button>
+              {base && <a href={base} target="_blank" rel="noreferrer">Open original URL</a>}
+              {canBack && <button type="button" onClick={() => run(() => goHistory(-1))}>Previous source</button>}
+              {canFwd && <button type="button" onClick={() => run(() => goHistory(1))}>Next source</button>}
             </>}
             <a href={url('/app/inspect/')}>Skill inspector</a>
             <button type="button" onClick={() => run(openAssets)}>Images…</button>
@@ -2607,16 +2679,15 @@ export default function MarkdownStudio() {
         {(saveFailed || fileWriteFailed) && <button type="button" class="pv-btn" onPointerDown={(ev) => { if (phoneKeys) ev.preventDefault(); }} onClick={ex('Download Markdown (.md)')}>{compact && phoneKeys ? 'Download copy' : 'Export Markdown'}</button>}
       </div>
 
-      {isPhoneWidth() && (!mobileHeader || view !== 'pv') && sampleBar}
       <div class="pv-split" data-view={view} ref={splitEl} style={`--pvr:${split}`}>
         {ws && PanelC && !zen && <PanelC {...panelProps(fileInfo, ws.origin.kind === 'vault' ? siteDialog : undefined)} />}
         {inspAvail && inspOpen && !InspC && <aside class="pv-insp" aria-label="Inspector" aria-busy="true" data-focus-hide />}
-        {inspAvail && inspOpen && InspC && <InspC key={tabsS.activeId} phone={!!slots.phone} opener={inspOpener.current} onClose={inspCover ? closeInspCover : undefined} onFix={fixFrontmatter} focusLine={checkFocus} mode={skillMode ? 'skill' : 'doc'} report={skillRep} onOpenFinding={openFinding} tab={inspTab} onTab={pickInspTab} renderOutline={() => <>{renderOutline(editing, pickHead, goFromInspector, moveOutlineSection, nudgeOutlineSection)}{mobileHeader && <button type="button" class="pv-btn pv-outline-documents" onClick={() => { closeInspCover(); openDocuments(); }}>Documents</button>}</>} fmRows={fm?.rows ?? []} onEditProp={editProp} issues={issues} onGoto={goFromInspector} trailing={trailing} onFixTrailing={fixTrailingNow} src={lazy} goal={zp.goal} auth={authOn && auth.current ? auth.current.stats() : undefined} onAuthExport={() => { const j = auth.current?.json(); if (j) { download(withExt('authorship.json'), 'application/json', j); say('DOWNLOADED AUTHORSHIP RECORD'); } }} onAuthClear={() => { auth.current?.clear(); setAuthTick((n) => n + 1); say('AUTHORSHIP RECORD CLEARED'); }} renderNotes={() => (NtL ? <NtL /> : (void notes(), null))} renderHistory={() => StudioHistory && <StudioHistory embedded initialTab={histSub.current} onTab={(t) => { histSub.current = t; }} src={src} baseline={baseline} onApply={applyFromPanel} onJump={goFromInspector} onSnapshot={snapshotNow} onClose={() => {}} />} />}
+        {inspAvail && inspOpen && InspC && <InspC key={tabsS.activeId} phone={!!slots.phone} opener={inspOpener.current} restoreFocus={focusInspHeading} onClose={inspCover ? closeInspCover : undefined} onFix={fixFrontmatter} focusLine={checkFocus} mode={skillMode ? 'skill' : 'doc'} report={skillRep} onOpenFinding={openFinding} tab={inspTab} onTab={pickInspTab} renderOutline={() => <>{renderOutline(editing, pickHead, goFromInspector, moveOutlineSection, nudgeOutlineSection)}{mobileHeader && <button type="button" class="pv-btn pv-outline-documents" onClick={() => { closeInspCover(); openDocuments(); }}>Documents</button>}</>} fmRows={fm?.rows ?? []} onEditProp={editProp} issues={issues} onGoto={goFromInspector} trailing={trailing} onFixTrailing={fixTrailingNow} src={lazy} goal={zp.goal} auth={authOn && auth.current ? auth.current.stats() : undefined} onAuthExport={() => { const j = auth.current?.json(); if (j) { download(withExt('authorship.json'), 'application/json', j); say('DOWNLOADED AUTHORSHIP RECORD'); } }} onAuthClear={() => { auth.current?.clear(); setAuthTick((n) => n + 1); say('AUTHORSHIP RECORD CLEARED'); }} renderNotes={() => (NtL ? <NtL /> : (void notes(), null))} renderHistory={() => StudioHistory && <StudioHistory embedded initialTab={histSub.current} onTab={(t) => { histSub.current = t; }} src={src} baseline={baseline} onApply={applyFromPanel} onJump={goFromInspector} onSnapshot={snapshotNow} onClose={() => {}} />} />}
         <section class="pv-pane pv-src" aria-label="Editor" inert={inspCover}>
           {renderFormattingToolbar(editing, canUndo, canRedo, undo.stepHistory, applyTool, find.open, find.open ? () => closeFind() : openFind)}
           {/* thanh SAMPLE nằm NGAY DƯỚI thanh công cụ: hộp Find định vị ở top:44px (ngay dưới thanh công cụ) nên chỉ che tạm thanh này, không đè lên thanh công cụ */}
           {!isPhoneWidth() && sampleBar}
-          {find.open && menu !== 'file' && editing && FindC && (
+          {find.open && !fileMenuOpen && editing && FindC && (
             <FindC hidden={hideEditorFind}
               q={find.q} r={find.r} regex={find.regex} cs={find.cs} count={found.matches.length} idx={fIdx} error={found.error} status={found.timedOut ? 'timeout' : found.pending ? 'pending' : undefined} inputRef={findInput}
               onQ={(q) => setFind((f) => ({ ...f, q, idx: 0 }))} onR={(r) => setFind((f) => ({ ...f, r }))}
@@ -2718,6 +2789,9 @@ export default function MarkdownStudio() {
               )}
             </div>
           </div>
+          {mobileHeader && !welcomeUp && !zen && <div class="pv-phone-edit-status">
+            <PhoneFilename name={fileName} /><span>· Ln {pos.ln}, Col {pos.col} · {phoneSaved ? 'Saved' : 'Not saved'}</span>
+          </div>}
         </section>
 
         <div class="pv-sep" role="separator" aria-orientation="vertical" aria-label="Resize editor and preview" aria-valuemin={25} aria-valuemax={75} aria-valuenow={split} tabIndex={0}
@@ -2728,7 +2802,6 @@ export default function MarkdownStudio() {
           <div class="pv-vb">
             <i class="pv-prog" ref={rd.barRef} aria-hidden="true" hidden />
             <div class="pv-out" ref={out} tabIndex={0} onClick={onPreviewClick} onDblClick={onPreviewDbl} onScroll={onPvScroll}>
-              {mobileHeader && view === 'pv' && sampleBar}
               <div class="pv-page" data-stale={pvStale ? '1' : undefined} aria-busy={pvStale ? 'true' : undefined}>
                 {printToc && heads.length > 0 && (
                   <nav class="pv-ptoc" aria-label="Contents">
@@ -2742,6 +2815,7 @@ export default function MarkdownStudio() {
                   <span class="pv-empty-acts"><button type="button" class="pv-btn" onClick={loadSample}>Load sample</button><button type="button" class="pv-btn" disabled={lockPending} onClick={pasteFromClipboard}>Paste from clipboard</button><button type="button" class="pv-btn" onClick={() => { void openFile(); }}>Open a file…</button></span></div>}
               </div>
             </div>
+            {!zen && renderSectionNav((opener) => openInspTab('outline', undefined, opener))}
           </div>
         </section>
         {welcomeUp && <div class="wc-host" inert={inspCover} onClick={onWelcomeClick}><WelcomeCard locked={lockPending || ro} recent={recentDocs.length > 0 && <div class="wc-recent">
@@ -2756,12 +2830,12 @@ export default function MarkdownStudio() {
           !!menuRange.current && menuRange.current.start !== menuRange.current.end, keysModule?.PhoneKeyMenu, setKeysFocused)}
       {zen && (ZenCards ? (
         <ZenCards
-          name={fileName} onHome={onHome} words={st.words} chars={st.chars} prefs={zp} read={zr} show={zShow} menu={zMenu} sel={zSelPos} saved={saveInfo} dark={zDark}
+          name={fileName} onHome={onHome} words={st.words} chars={st.chars} prefs={zp} read={zr} menu={zMenu} sel={zSelPos} saved={saveInfo} copyTimer={zCopyTimer}
           selection={zSel && !zr ? (() => { const x = src.slice(zSel.s, zSel.e); return { words: (x.match(/\S+/g) ?? []).length, chars: x.length }; })() : null}
-          main={ZEN_MAIN} more={ZEN_MORE} progress={zr ? zProg : null} onSave={ex('Download Markdown (.md)')} onPresent={present} onMove={(from, before) => { const t = ta.current; if (!t) return; const r = moveSection(t.value, from, before); if (r) { commit(r); say('MOVED SECTION'); } else say('CANNOT MOVE A SECTION INTO ITSELF'); }} heads={heads.filter((h) => h.level <= 3)} activeId={zr ? active : (heads.filter((h) => h.level <= 3 && h.line <= pos.ln).pop()?.id ?? '')} onTool={applyTool}
+          main={ZEN_MAIN} more={ZEN_MORE} onSave={ex('Download Markdown (.md)')} onPresent={present} onMove={(from, before) => { const t = ta.current; if (!t) return; const r = moveSection(t.value, from, before); if (r) { commit(r); say('MOVED SECTION'); } else say('CANNOT MOVE A SECTION INTO ITSELF'); }} heads={heads} activeId={zr ? active : (heads.filter((h) => h.level <= 3 && h.line <= pos.ln).pop()?.id ?? '')} onTool={applyTool}
           onMenu={setZMenu} compositionTarget={() => composing.current ? ta.current : null} onRead={setZr} onPrefs={setZp} onExit={toggleZen}
           onTheme={() => emit('theme')} onJump={(id) => { const h = heads.find((x) => x.id === id); if (!h) return; if (zr) jumpTo(h); else goToLine(h.line); }}
-          onCopy={copyZen} goals={GOALS} copied={zCopied} showInitialChromeNote={zp.chrome === 'hidden' || zp.chrome !== zenStart.current.chrome || zChromeToggled.current}
+          renderSectionNav={renderSectionNav} onCopy={copyZen} goals={GOALS} copied={zCopied} showInitialChromeNote={zp.chrome === 'hidden' || zp.chrome !== zenStart.current.chrome || zChromeToggled.current}
           readingMinutes={(words, progress) => progress === null ? minsFor(words) : minsLeft(words, progress)}
         />
       ) : (
@@ -2778,7 +2852,8 @@ export default function MarkdownStudio() {
       {tabToast && <div class="pv-toast" role="status" data-focus-hide><span>{tabToast.message}.</span><button type="button" onClick={() => reopenTab()}>{!slots.phone ? 'Reopen' : tabToast.multiple ? 'Reopen last tab' : 'Undo'}</button><button type="button" class="pv-toast-x" aria-label="Dismiss" onClick={() => setTabToast(null)}>×</button></div>}
       {undoBar && renderReplaceUndoNotice(undoBar, undoReplace, () => { clearTimeout(undoTimer.current); setUndoBar(null); })}
       </div>
-      <span class={slots.phone && flash && !(fileWriteFailed && flash.startsWith('Save failed')) ? 'pv-phone-flash pv-flash' : 'pv-phone-flash'} role="status" aria-live="polite" aria-atomic="true">{slots.phone && !(fileWriteFailed && flash.startsWith('Save failed')) ? flash : ''}</span>
+      <span class={slots.phone && flash && !(fileWriteFailed && flash.startsWith('Save failed')) ? 'pv-phone-flash pv-flash' : 'pv-phone-flash'} data-opened={flash.startsWith('Opened ') || undefined} data-sample={flash === SAMPLE_NOTICE || undefined}
+        role="status" aria-live="polite" aria-atomic="true">{slots.phone && !(fileWriteFailed && flash.startsWith('Save failed')) ? flash : ''}</span>
       <div class="pv-mode" data-focus-hide>
         <span class="pv-modetag" data-busy={busy ? '1' : undefined}><i class="pv-dot" aria-hidden="true" /><span>{busy ? 'RENDERING' : 'READY'}</span></span>
         {!online && <span class="pv-offline" title="No network. Editing, preview and export still work; Open URL and web images do not.">Offline</span>}
@@ -2801,7 +2876,7 @@ export default function MarkdownStudio() {
       {assetsOpen && StudioAssets && <StudioAssets src={src} say={say} onClose={closeAssets}
         onInsert={(id, name) => { const t = ta.current; if (!t) return; const md = `![${altFromName(name)}](asset:${id})`; const s = t.selectionStart, e = t.selectionEnd; commit({ text: t.value.slice(0, s) + md + t.value.slice(e), start: s + md.length, end: s + md.length }); }} />}
       {histOpen && editing && !inspHistory && StudioHistory && <StudioHistory key={tabsS.activeId} src={src} baseline={baseline} onApply={applyFromPanel} onJump={(l) => goToLine(l)} onSnapshot={snapshotNow} onClose={() => setHistOpen(false)} />}
-      {menu && !phoneOutput && <div class="pv-scrim" data-keys={menu === 'keys' || undefined} aria-hidden="true" onPointerDown={(ev) => { if (menu === 'keys') ev.preventDefault(); }} onClick={(ev) => { ev.preventDefault(); setMenu(''); }} />}
+      {menu && menu !== 'phone-file' && !phoneOutput && <div class="pv-scrim" data-keys={menu === 'keys' || undefined} aria-hidden="true" onPointerDown={(ev) => { if (menu === 'keys') ev.preventDefault(); }} onClick={(ev) => { ev.preventDefault(); setMenu(''); }} />}
       {slides && StudioSlides && <StudioSlides key={slides.k} html={html} start={slides.start} doc={docStyle} dt={slideDt} onClose={closeSlides} onPrint={() => runPrint('slides')} />}
     </div>
   );

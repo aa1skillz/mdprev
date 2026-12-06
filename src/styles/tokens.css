@@ -35,6 +35,9 @@
   --code-btn:oklch(0.5 0.01 75);
   --code-hover:oklch(0.93 0.008 88);
   --shadow-hard:4px 4px 0 oklch(0.22 0.01 60 / 0.14);
+  --radius:8px;
+  --sheet-radius:16px;
+  --shadow-section-nav:0 6px 20px oklch(0.22 0.01 60 / 0.14);
   /* thang chữ giao diện (6 bậc) và display (4 bậc, chỉ cho tiêu đề lớn) */
   --t-xs:11px; --t-sm:12px; --t-base:13px; --t-md:14px; --t-lg:18px; --t-xl:28px;
   --t-d1:22px; --t-d2:34px; --t-d3:46px; --t-d4:56px;
@@ -72,7 +75,8 @@
   --code-label:oklch(0.7 0.01 80);
   --code-btn:oklch(0.4 0.01 60);
   --code-hover:oklch(0.26 0.008 70);
-  --shadow-hard:4px 4px 0 oklch(0 0 0 / 0.45)
+  --shadow-hard:4px 4px 0 oklch(0 0 0 / 0.45);
+  --shadow-section-nav:0 6px 20px oklch(0 0 0 / 0.45);
 }
 
 /* Màu highlight của bản xem (vàng, xanh lá, xanh dương, hồng; studio.css trộn 30% (vàng) / 38% với transparent): trong suốt nên tự hoà vào nền thật

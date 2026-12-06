@@ -1,4 +1,11 @@
-import { KEYS, writeString } from './storage';
+import { KEYS, readString, writeString } from './storage';
+
+export type NavMode = 'auto' | 'always' | 'hidden';
+export function readNavMode(): NavMode {
+  const value = readString(KEYS.mdNavMode);
+  return value === 'always' || value === 'hidden' ? value : 'auto';
+}
+export const writeNavMode = (mode: NavMode) => writeString(KEYS.mdNavMode, mode);
 
 export const still = (): boolean => {
   try { return matchMedia('(prefers-reduced-motion: reduce)').matches || document.documentElement.dataset['alive'] === 'calm'; } catch { return false; }

@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
-import { openInspector, ready, viewTab } from './helpers';
+import { openInspector, phoneSectionOutline, ready, viewTab } from './helpers';
 
 /**
  * Lô C "đọc": Contents ở Read dưới 900px (mở Outline của Inspector, đóng sau khi chọn mục, giữ chỗ đọc), scrollspy (Inspector, rail của Zen Read, chạm đáy),
@@ -37,7 +37,7 @@ const scrollTo = (page: Page, text: string) => page.evaluate((t) => {
   const h = [...document.querySelectorAll('.pv-out .md-doc h2')].find((x) => x.textContent === t) as HTMLElement;
   o.scrollTop += h.getBoundingClientRect().top - o.getBoundingClientRect().top - 20;
 }, text);
-const contents = (p: Page) => (p.viewportSize()?.width ?? 900) <= 640 ? p.locator('.pv-outline-go') : p.getByRole('button', { name: 'Contents', exact: true });
+const contents = (p: Page) => (p.viewportSize()?.width ?? 900) <= 640 ? phoneSectionOutline(p) : p.getByRole('button', { name: 'Contents', exact: true });
 const cur = (p: Page) => p.locator('.pv-outline [aria-current="true"]');
 
 test.describe('Contents ở Read dưới 900px', () => {
@@ -59,21 +59,31 @@ test.describe('Contents ở Read dưới 900px', () => {
       const before = await out(page).evaluate((o) => o.scrollTop);
       await contents(page).focus(); // S2: focus bàn phím hiện lại chrome sau cuộn xuống
       await contents(page).click();
-      await expect(contents(page)).toHaveAttribute('aria-pressed', 'true');
+      await expect(contents(page)).toBeHidden();
       const nav = page.getByRole('navigation', { name: 'Outline' });
       await expect(nav).toBeVisible();
       await expect(nav.locator('[aria-current="true"]')).toContainText('Section 7'); // scrollspy theo chỗ đang đọc
       expect(Math.abs((await out(page).evaluate((o) => o.scrollTop)) - before)).toBeLessThan(4); // mở ngăn không làm trượt chỗ đọc
       await nav.getByRole('button', { name: /Section 3$/ }).click();
       await expect(nav).toHaveCount(0); // ngăn phủ lên bản xem nên đóng để thấy chỗ vừa nhảy tới
-      await expect(contents(page)).toHaveAttribute('aria-pressed', 'false');
-      await expect(page.locator('.pv-out .md-doc h2', { hasText: 'Section 3' })).toHaveAttribute('data-flash', ''); // đi qua rd.jump: nháy heading đích (ngay lúc nhảy, trước khi cuộn mượt xong)
+      await expect(contents(page)).toBeVisible();
+      const heading = page.locator('.pv-out .md-doc h2', { hasText: 'Section 3' });
+      await expect(heading).toHaveAttribute('data-flash', ''); // đi qua rd.jump: nháy heading đích (ngay lúc nhảy, trước khi cuộn mượt xong)
       await expect.poll(() => atTop(page, 'Section 3'), { timeout: 8000 }).toBe(true); // cuộn mượt: chờ tới khi heading dừng ở đỉnh
-      await expect(contents(page)).toBeFocused(); // S2: jump trả focus về Outline mà không cuộn ngoài ý muốn
+      await expect(heading).toBeFocused();
+      await expect(page.locator('.pv')).toHaveAttribute('data-sview', 'pv');
       await contents(page).click(); // mở lại rồi đóng bằng control trong modal
       await expect(nav).toBeVisible();
       await page.getByRole('button', { name: 'Close Inspector' }).click();
       await expect(nav).toHaveCount(0);
+      await expect(contents(page)).toBeFocused();
+      for (const dismiss of [() => page.keyboard.press('Escape'), () => page.goBack()]) {
+        await contents(page).click();
+        await expect(nav).toBeVisible();
+        await dismiss();
+        await expect(nav).toHaveCount(0);
+        await expect(contents(page)).toBeFocused();
+      }
     });
   }
 

@@ -239,7 +239,7 @@ test.describe('nhiều tài liệu', () => {
     await page.keyboard.press('Alt+n'); await ta(page).focus(); await page.keyboard.type('# Two\n\nbbb');
     await expect(page.locator('.pv-tablist')).toBeHidden();
     await page.getByRole('button', { name: 'Done editing' }).click();
-    await page.getByRole('button', { name: /, Documents$/ }).click();
+    await page.getByRole('button', { name: /^Documents,/ }).click();
     const sheet = page.getByRole('dialog', { name: 'Documents' });
     await expect(sheet).toBeVisible();
     const h = await sheet.getByRole('button', { name: /^one.md /i }).evaluate((e) => e.getBoundingClientRect().height);
@@ -504,7 +504,7 @@ test.describe('nhiều tài liệu', () => {
       await page.getByRole('alertdialog', { name: 'Open shared document' }).getByRole('button', { name: 'OPEN' }).click();
       await expect(page.locator('.pv-imgnote')).toBeVisible();
       if (w === 390) {
-        await page.getByRole('button', { name: /, Documents$/ }).click();
+        await page.getByRole('button', { name: /^Documents,/ }).click();
         const docs = page.getByRole('dialog', { name: 'Documents' });
         await docs.getByRole('button', { name: /^Actions for mine\.md$/i }).click();
         await docs.getByRole('button', { name: 'Close', exact: true }).click();

@@ -84,12 +84,19 @@ const STUDIO: CmdDef[] = [
   ...ZEN_SET.flatMap(([k, name, vals]) => vals.map((v) => ({ id: `studio:zen-set:${k}:${v}`, key: `studio zen ${name} ${k} ${v}`, label: `Zen ${name.toLowerCase()}, ${v}`, hint: '', desc: `Set ${name.toLowerCase()} to ${v} in zen.` }))),
   ...TRANSFORMS.map((t) => ({ id: `studio:transform-${t.id}`, key: `studio transform ${t.label} ${t.id}`, label: `${t.label}`, hint: '', desc: `Transform text (${t.hint}).` })),
 ];
-const allCmds = (): CmdDef[] => (document.body.dataset['view'] === 'app' ? [...STUDIO, ...CMDS] : CMDS);
+const SECTION_NAV: CmdDef[] = ['Auto', 'Always', 'Hidden'].map((mode) => ({
+  id: 'studio:section-nav:' + mode.toLowerCase(), key: 'studio view section navigator ' + mode.toLowerCase(),
+  label: 'View: Section navigator · ' + mode, hint: '', desc: 'Changes the navigator in mobile Read.',
+}));
+const allCmds = (): CmdDef[] => {
+  if (document.body.dataset['view'] !== 'app') return CMDS;
+  return matchMedia('(max-width: 640px)').matches ? [...STUDIO, ...SECTION_NAV, ...CMDS] : [...STUDIO, ...CMDS];
+};
 
 interface Row { id: string; segs: Seg[]; right: string; sub: string; group: string; run: () => void }
 const GROUPS = ['File', 'Edit', 'View', 'Present', 'Help'];
 /** Nhóm của lệnh (chỉ để hiện đầu mục khi chưa gõ gì). */
-const groupOf = (id: string): string => (/^studio:(save|export|copy|share|restore|images|new|open|template|install|vault)/.test(id) ? 'File' : /^studio:present/.test(id) ? 'Present' : /^studio:(zen|spell|width|doc-style|psize|inspector|sidebar|popout|history|theme)|^theme/.test(id) ? 'View' : id === 'help' ? 'Help' : 'Edit');
+const groupOf = (id: string): string => (/^studio:(save|export|copy|share|restore|images|new|open|template|install|vault)/.test(id) ? 'File' : /^studio:present/.test(id) ? 'Present' : /^studio:(zen|spell|width|doc-style|psize|section-nav|inspector|sidebar|popout|history|theme)|^theme/.test(id) ? 'View' : id === 'help' ? 'Help' : 'Edit');
 
 /** Command palette: lọc lệnh không dấu, nhiều từ. Dấu > ở đầu (thói quen cũ) được bỏ qua. */
 export default function Palette() {

@@ -1,7 +1,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
-import { enterZen, fileMenu, openPhoneOutput, openPresent, phoneInspectorClose, viewTab } from './helpers';
+import { enterZen, openView, phoneFind, fileMenu, openPhoneOutput, openPresent, phoneInspectorClose, viewTab } from './helpers';
 
 const draft = '# First\n\nneedle needle\n\n' + '## Another heading\n\ncontent\n\n'.repeat(20);
 const find = (page: Page) => page.getByRole('textbox', { name: 'Find', exact: true });
@@ -99,7 +99,7 @@ test.describe('Inspector native trên phone', () => {
 
   test('Ctrl+F đợi Inspector đóng', async ({ page }) => {
     const inspector = page.locator('dialog.pv-insp:modal');
-    await page.getByRole('button', { name: 'Outline', exact: true }).tap();
+    await fileAction(page, 'Outline');
     await expect(phoneInspectorClose(page)).toBeFocused();
     await page.keyboard.press('Control+f');
     await expect(page.locator('.pv-find')).toHaveCount(0);
@@ -122,8 +122,8 @@ test.describe('hủy lớp tải lười trên phone', () => {
     const chunk = await holdChunk(page, asset);
     try {
       if (asset === 'ThemeDialog') {
-        await fileAction(page, 'View options');
-        await page.getByRole('button', { name: /^Theme…/ }).tap();
+        await openView(page, { touch: true });
+        await page.getByRole('button', { name: 'Document theme', exact: true }).tap();
       } else {
         if (asset === 'SiteDialog') {
           const dir = info.outputPath('vault');
@@ -143,7 +143,7 @@ test.describe('hủy lớp tải lười trên phone', () => {
       }
       await chunk.requested;
       await page.keyboard.press('Escape');
-      await fileAction(page, 'Find');
+      await phoneFind(page).tap();
       await expect(find(page)).toBeFocused();
       await chunk.finish();
       await expect(page.getByRole('dialog', { name: dialog, exact: true })).toHaveCount(0);
@@ -158,17 +158,17 @@ test.describe('hủy lớp tải lười trên phone', () => {
     const errors: Error[] = [];
     page.on('pageerror', (error) => errors.push(error));
     await page.route('**/ThemeDialog.*.js', (route) => route.abort());
-    await fileAction(page, 'View options');
-    await page.getByRole('button', { name: /^Theme…/ }).tap();
+    await openView(page, { touch: true });
+    await page.getByRole('button', { name: 'Document theme', exact: true }).tap();
     await expect(page.locator('.pv-flash')).toContainText(/could not load dialog/i);
-    await fileAction(page, 'Find');
+    await phoneFind(page).tap();
     await expect(find(page)).toBeFocused();
     expect(errors).toEqual([]);
   });
 
   test('Theme đóng bằng Esc trả focus về File', async ({ page }) => {
-    await fileAction(page, 'View options');
-    await page.getByRole('button', { name: /^Theme…/ }).tap();
+    await openView(page, { touch: true });
+    await page.getByRole('button', { name: 'Document theme', exact: true }).tap();
     const theme = page.getByRole('dialog', { name: 'Document theme' });
     await expect(theme.getByRole('button', { name: 'Done' })).toBeFocused();
     await page.keyboard.press('Escape');
@@ -180,7 +180,7 @@ test.describe('hủy lớp tải lười trên phone', () => {
     const chunk = await holdChunk(page, 'MobileDocuments');
     const entries = await page.evaluate(() => history.length);
     try {
-      await page.getByRole('button', { name: /, Documents$/ }).tap();
+      await page.getByRole('button', { name: /^Documents,/ }).tap();
       await chunk.requested;
       await page.keyboard.press('Escape');
       await chunk.finish();
@@ -226,7 +226,7 @@ test.describe('hủy lớp tải lười trên phone', () => {
     await expect.poll(() => offset(page)).toBe(16);
   });
 
-  test('mở Find từ File khi đang ở About đưa input trở lại viewport', async ({ page }) => {
+  test('mở Find từ header khi đang ở About đưa input trở lại viewport', async ({ page }) => {
     await page.evaluate(() => { location.hash = 'about'; });
     await expect(page.locator('#about')).toBeFocused();
     await expect.poll(() => offset(page)).toBeGreaterThan(0);
@@ -234,19 +234,19 @@ test.describe('hủy lớp tải lười trên phone', () => {
       name: 'replacement.md', mimeType: 'text/markdown', buffer: Buffer.from('# Replacement'),
     });
     await expect(page.locator('.pv-out')).toContainText('Replacement');
-    await page.getByRole('button', { name: 'Outline', exact: true }).tap();
+    await fileAction(page, 'Outline');
     await expect(page.locator('dialog.pv-insp:modal')).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(page.locator('dialog.pv-insp:modal')).toHaveCount(0);
     await expect.poll(() => offset(page)).toBeGreaterThan(0);
     await expect(fileMenu(page)).toBeInViewport();
-    await fileAction(page, 'Find');
+    await phoneFind(page).tap();
     await expect(find(page)).toBeInViewport();
     await expect(find(page)).toBeFocused();
   });
 
   test('File tạm ẩn Edit Find, trả lại query và cùng textarea', async ({ page }) => {
-    await fileAction(page, 'Find');
+    await phoneFind(page).tap();
     await find(page).fill('needle');
     await page.getByLabel('Replace with').fill('changed');
     const editor = await page.locator('.ed-ta').elementHandle();

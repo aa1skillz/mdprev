@@ -53,29 +53,31 @@ const tokenFrom = (file: string, selector: string, key: string) => {
 const text = (file: string, selector: string) => tokenFrom(file, selector, 'color');
 const border = (file: string, selector: string) => tokenFrom(file, selector, 'border');
 const color = (file: string, selector: string) => tokenFrom(file, selector, 'background');
-const active = color('mobile-documents', '.mds-row[data-active]');
+const current = color('studio', '.mds-current');
+const filter = color('studio', '.mds input');
+const documentsFocus = tokenFrom('studio', '.mds :is(button, summary, a, input):focus-visible', 'outline');
 
 const pairs = [
   ['Muted on background', 'dim', 'bg', 4.5],
-  ['Document metadata', text('mobile-documents', '.mds-name small'), 'bg', 4.5],
-  ['Active metadata', text('mobile-documents', '.mds-name small'), active, 4.5, 'bg'],
+  ['Document metadata', text('studio', '.mds-name small'), 'bg', 4.5],
+  ['Current chip', text('studio', '.mds-current'), current, 4.5, 'bg'],
   ['Sample tag', text('welcome', '.pv-sample-tag'), 'hover', 4.5],
-  ['Filter placeholder', text('base', 'input::placeholder'), 'surface', 4.5],
-  ['Save error in header', text('studio', '.pv-compact-title small'), 'bg', 4.5],
-  ['Save status in Documents', text('mobile-documents', '.mds-status'), 'bg', 4.5],
+  ['Filter placeholder', text('base', 'input::placeholder'), filter, 4.5],
+  ['Saved dot', color('studio', '.pv-save-dot'), 'bg', 3],
+  ['Unsaved dot', color('studio', '.pv-save-dot[data-unsaved]'), 'bg', 3],
+  ['Save status in Documents', text('studio', '.mds-status'), 'bg', 4.5],
   ['Output secondary label', text('mobile-output', '.pv-output-body button small'), 'surface', 4.5],
-  ['Document Filter border (inside)', border('mobile-documents', '.mds input'), 'surface', 3],
-  ['Document Filter border (outside)', border('mobile-documents', '.mds input'), 'bg', 3],
+  ['Documents Filter focus', documentsFocus, filter, 3],
+  ['Documents button focus', documentsFocus, 'bg', 3],
   ['Outline Filter border', tokenFrom('studio', 'dialog.pv-insp .pv-railq', 'border-color'), 'surface', 3],
   ['Entry Open and Paste border', border('welcome', welcomeButton), 'paper', 3],
   ['Empty clipboard status', text('welcome', '.wc-paste-status'), 'paper', 4.5],
   ['Paste text', text('welcome', '.wc-btns button.wc-paste'), color('welcome', '.wc-btns button.wc-paste'), 4.5],
-  ['Disabled Documents actions', text('mobile-documents', '.mds button:disabled'), active, 4.5, 'bg'],
+  ['Disabled Documents actions', text('studio', '.mds button:disabled'), 'bg', 4.5],
   ['Disabled More formatting actions', text('studio', '.pv-key-grid button:disabled'), 'surface', 4.5],
   ['Selected Edit/Read text and underline', text('studio', pressed), color('studio', pressed), 4.5, 'bg'],
   ['Selected Inspector tab', tokenFrom('studio', ".pv-insp-tabs [role='tab'][aria-selected='true']", 'border-bottom-color'), 'surface', 3],
   ['Focus on light/dark surfaces', tokenFrom('base', 'a:focus-visible,button:focus-visible', 'outline'), 'surface', 3],
-  ['Focus on selected document', tokenFrom('mobile-documents', '.mds input:focus-visible', 'outline'), active, 3, 'bg'],
   ['Focus on Entry', tokenFrom('welcome', '.wc-b:focus-visible', 'outline'), 'paper', 3],
 ] as const;
 

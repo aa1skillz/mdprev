@@ -1,42 +1,71 @@
+import { KEYS, readString, writeString } from '../../lib/storage';
+
+type Mode = 'src' | 'pv' | 'documents';
+const seen = () => readString(KEYS.phoneTips) ?? '';
+
 export function watchModeTips(compact: MediaQueryList, signal: AbortSignal) {
   const template = document.querySelector<HTMLTemplateElement>('#phone-mode-tip');
   if (!template) return;
-  const tip = template.content.firstElementChild!.cloneNode(true) as HTMLDivElement;
-  const content = tip.firstElementChild!, close = tip.lastElementChild!;
-  const landmark = document.getElementById('main') ?? document.body;
-  type Mode = 'src' | 'pv' | 'documents';
-  const dismissed = new Set<Mode>();
+  const hint = template.content.firstElementChild!.cloneNode(true) as HTMLElement;
+  let loadScroll = !!document.querySelector('.home-tool');
+  const warmScroll = () => {
+    if (!loadScroll) return;
+    loadScroll = false;
+    void import('./mobile-home-scroll').then((m) => m.watchHomeScroll(compact, signal)).catch(() => { loadScroll = true; });
+  };
+  if (loadScroll) document.addEventListener('focusin', warmScroll, { signal, once: true });
+  const shown = new Set<Mode>();
+  let timer = 0, frame = 0;
   let mode: Mode | undefined;
-  const key = (value: Mode) => 'mdprev-phone-tip-' + value;
-  const alreadyDismissed = (value: Mode) => {
-    if (dismissed.has(value)) return true;
-    try { return sessionStorage.getItem(key(value)) === '1'; } catch { return false; }
+  const dismiss = () => {
+    if (!mode) return;
+    clearTimeout(timer);
+    cancelAnimationFrame(frame);
+    hint.textContent = '';
+    mode = undefined;
   };
-  const sync = () => {
-    const doc = document.querySelector('dialog.mds[open]');
-    const studio = document.querySelector<HTMLElement>('.pv[data-mobile]:not([data-zen])');
-    const next = doc ? 'documents' : studio?.dataset['sview'] === 'pv' ? 'pv' : studio ? 'src' : undefined;
-    if (!compact.matches || !next || alreadyDismissed(next)) {
-      tip.remove();
-      mode = undefined;
-      return;
-    }
-    const parent = doc ?? landmark;
-    if (tip.parentElement === parent && mode === next) return;
+  const show = (next: Mode) => {
+    if (mode || shown.has(next) || seen().includes(',' + next)) return;
     mode = next;
-    content.textContent = template.dataset[next] ?? '';
-    parent.append(tip);
+    // Để live region rỗng vào cây accessibility trước khi cập nhật nội dung.
+    frame = requestAnimationFrame(() => {
+      hint.textContent = template.dataset[next] ?? '';
+      shown.add(next);
+      writeString(KEYS.phoneTips, seen() + ',' + next);
+      timer = window.setTimeout(dismiss, 4000);
+    });
   };
-  close.addEventListener('click', () => {
-    if (mode) {
-      dismissed.add(mode);
-      try { sessionStorage.setItem(key(mode), '1'); } catch { /* session storage is optional */ }
+  const getStudio = () => compact.matches
+    ? document.querySelector<HTMLElement>('.pv[data-mobile]:not([data-zen])')
+    : null;
+  const sync = () => {
+    if (!compact.matches) return dismiss();
+    const modal = document.querySelector(':modal');
+    if (modal && !modal.matches('.mds')) return dismiss();
+    const host = modal ?? getStudio();
+    if (!host) return dismiss();
+    const next = modal ? 'documents' : (host as HTMLElement).dataset['sview'] === 'pv' ? 'pv' : 'src';
+    if (mode && (mode !== next || hint.parentElement !== host ||
+        (mode === 'src' && !document.documentElement.hasAttribute('data-kb')))) dismiss();
+    if (hint.parentElement !== host) host.append(hint);
+    if (next !== 'src') show(next);
+  };
+  const capture = { signal, capture: true, passive: true };
+  document.addEventListener('pointerdown', (event) => {
+    warmScroll();
+    if (mode) { dismiss(); return; }
+    const key = (event.target as Element | null)?.closest?.('.pv-keys .pv-key');
+    if (key && !key.closest('.pv-keys-more') && getStudio()?.dataset['sview'] === 'src') {
+      show('src');
     }
-    sync();
-  }, { signal });
+  }, capture);
+  // Bắt thao tác cuộn của người dùng, để khôi phục vị trí đọc không làm mất tip.
+  for (const event of ['keydown', 'input', 'wheel', 'touchmove']) {
+    document.addEventListener(event, dismiss, capture);
+  }
   const observer = new MutationObserver(sync);
-  observer.observe(document.documentElement, { subtree: true, attributes: true, attributeFilter: ['data-studio', 'data-sview', 'data-zen', 'data-mobile', 'open'] });
+  observer.observe(document.documentElement, { subtree: true, attributes: true, attributeFilter: ['data-studio', 'data-sview', 'data-zen', 'data-mobile', 'data-kb', 'open'] });
   compact.addEventListener('change', sync, { signal });
   sync();
-  return () => { observer.disconnect(); tip.remove(); };
+  return () => { observer.disconnect(); dismiss(); hint.remove(); };
 }

@@ -1,7 +1,7 @@
 import { enterZen } from './helpers';
 import { devices, expect, test, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import { ready, newDocument, openPhoneOutput, seedSample, viewTab } from './helpers';
+import { ready, newDocument, openPhoneOutput, openView, phoneFileAction, seedSample, viewTab } from './helpers';
 
 /** Đợt sửa theo feedback của hai agent độc lập (2026-11-15): mỗi test canh một lỗi đã tái hiện được. */
 const phone = devices['iPhone 13'];
@@ -121,9 +121,8 @@ test('điện thoại: nút thanh trạng thái cao ≥44px, chạm vào mép đ
   const page = await ctx.newPage();
   await page.goto('/app/');
   await ready(page);
-  const outline = page.getByRole('button', { name: 'Outline', exact: true });
   for (const name of ['History', 'Checks']) {
-    await outline.click();
+    await phoneFileAction(page, 'Outline');
     const b = page.getByRole('tab', { name });
     const r = (await b.boundingBox())!;
     expect(Math.min(r.width, r.height)).toBeGreaterThanOrEqual(44);
@@ -326,12 +325,12 @@ test('điện thoại: không còn nút Split, nút ? và ký hiệu ⌘; nút t
     await expect(page.getByRole('button', { name: 'Split', exact: true })).toBeHidden();
     await expect(page.getByRole('button', { name: 'Keyboard shortcuts' })).toBeHidden();
     await expect(page.locator('.appbar-search .ic-cmd')).toBeHidden();
-    await expect(page.locator('.appbar-search .ic-find')).toBeVisible();
+    await expect(page.locator('.pv-compact button[aria-label="Find"] .ic')).toBeVisible();
     await page.locator('.pv .welcome').getByRole('button', { name: 'Start writing', exact: true }).tap();
     await page.locator('.pv-keys-done').tap();
     await expect(page.locator('.appbar-search')).toBeHidden();
-    await page.getByRole('button', { name: 'File menu' }).tap();
-    await page.getByRole('button', { name: 'Commands (Palette)', exact: true }).tap();
+    await page.getByRole('button', { name: 'File and view' }).tap();
+    await page.getByRole('button', { name: 'Commands', exact: true }).tap();
     await expect(page.getByRole('textbox', { name: 'Command palette' })).toBeFocused();
     expect(await page.evaluate(() => document.documentElement.scrollWidth), `scrollWidth ở ${w}px`).toBeLessThanOrEqual(w);
     await ctx.close();
@@ -446,17 +445,18 @@ test('điện thoại: hitbox của Entry và chrome compact ≥44px và chạm 
   };
   const start = page.locator('.pv .welcome').getByRole('button', { name: 'Start writing', exact: true });
   await probe(start, 'New');
-  await probe(page.getByRole('button', { name: 'Switch theme' }), 'Theme ở Entry');
+  await probe(page.getByRole('button', { name: /^Switch to (light|dark) theme$/ }), 'Theme ở Entry');
   await start.tap();
   await page.locator('.pv-keys-done').tap();
-  for (const name of ['Documents', 'File menu', 'Outline', 'Read', 'Switch theme']) {
-    await probe(page.getByRole('button', { name: name === 'Documents' ? /, Documents$/ : name, exact: true }), name);
+  for (const name of ['Documents', 'File and view', 'Find', 'Read']) {
+    await probe(page.getByRole('button', { name: name === 'Documents' ? /^Documents,/ : name, exact: true }), name);
   }
   await viewTab(page, 'Read').tap();
   await probe(viewTab(page, 'Edit'), 'Edit');
   await viewTab(page, 'Edit').tap();
-  await page.getByRole('button', { name: 'File menu', exact: true }).tap();
-  await probe(page.getByRole('button', { name: 'Output and share', exact: true }), 'Output and share');
+  await page.getByRole('button', { name: /^(File and view|File menu)$/ }).tap();
+  await probe(page.getByRole('button', { name: 'Output', exact: true }), 'Output and share');
+  await openView(page);
   await probe(page.getByRole('button', { name: 'Zen', exact: true }), 'Zen ở overflow');
   await ctx.close();
 });
@@ -749,7 +749,7 @@ test('điện thoại 320px: Documents vừa màn hình, editor và Filter ít n
   await page.goto('/app/');
   await ready(page);
   expect(await page.locator('.ed-ta').evaluate((el) => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(16);
-  await page.getByRole('button', { name: /, Documents$/ }).tap();
+  await page.getByRole('button', { name: /^Documents,/ }).tap();
   const docs = page.getByRole('dialog', { name: 'Documents' });
   const r = (await docs.boundingBox())!;
   expect(r.x).toBe(0);
@@ -1119,10 +1119,10 @@ test('điện thoại: menu File/View/Output là bảng trượt từ đáy, tro
     const page = await ctx.newPage();
     await page.goto('/app/');
     await ready(page);
-    const openers: [string, string][] = [['File menu', '.pv-menu-file'], ['Output and share', '.pv-output-sheet'], ['View options', '.pv-menu-view']];
+    const openers: [string, string][] = [['File and view', '.pv-file-sheet'], ['Output and share', '.pv-output-sheet'], ['View', '.pv-file-sheet']];
     for (const [name, sel] of openers) {
-      if (name === 'View options') await page.getByRole('button', { name: 'File menu', exact: true }).click(); // ≤640px: View options là hàng trong menu File
-      if (name === 'Output and share') await openPhoneOutput(page);
+      if (name === 'View') await openView(page);
+      else if (name === 'Output and share') await openPhoneOutput(page);
       else await page.getByRole('button', { name, exact: true }).click();
       await page.waitForTimeout(260); // chờ hiệu ứng trượt (180 ms)
       const r = (await page.locator(sel).boundingBox())!;
@@ -1130,14 +1130,14 @@ test('điện thoại: menu File/View/Output là bảng trượt từ đáy, tro
       expect(r.x + r.width, `${name} ${w}: mép phải`).toBeLessThanOrEqual(w + 0.5);
       expect(Math.abs(r.y + r.height - h), `${name} ${w}: sát đáy`).toBeLessThan(2);
       if (sel === '.pv-output-sheet') {
-        const documents = page.getByRole('button', { name: /, Documents$/, includeHidden: true });
+        const documents = page.locator('.pv-documents-go');
         const invoker = (await documents.boundingBox())!;
         const y = Math.min(invoker.y + invoker.height / 2, r.y - 1);
         await page.mouse.click(invoker.x + invoker.width / 2, y);
         await expect(page.getByRole('dialog', { name: 'Documents' })).toHaveCount(0);
       } else {
-        await expect(page.locator('.pv-scrim')).toBeVisible();
-        await page.locator('.pv-scrim').click({ position: { x: 20, y: 40 } });
+        await expect(page.locator(sel + ':modal')).toBeVisible();
+        await page.mouse.click(20, Math.min(40, r.y - 1));
       }
       await expect(page.locator(sel)).toHaveCount(0);
     }
@@ -1153,16 +1153,18 @@ test('điện thoại: chạm lớp mờ chỉ đóng menu, không kích hoạt 
     await page.goto('/app/');
     await ready(page);
     const before = await page.evaluate(() => [document.querySelector('.pv-seg [aria-pressed="true"]')?.getAttribute('aria-label'), (document.querySelector('.ed-ta') as HTMLTextAreaElement).value.length]);
-    await page.getByRole('button', { name: 'File menu', exact: true }).tap();
+    const underlying = w <= 640 ? page.getByRole('button', { name: /^Documents,/ }) : viewTab(page, 'Edit');
+    const target = (await underlying.boundingBox())!;
+    await page.getByRole('button', { name: /^(File and view|File menu)$/ }).tap();
+    const menu = page.locator(w <= 640 ? '.pv-file-sheet' : '.pv-menu-file');
+    await expect(menu).toBeVisible();
     await page.waitForTimeout(260);
-    const r = (await page.locator('.pv-menu-file').boundingBox())!;
+    const r = (await menu.boundingBox())!;
     if (w <= 640) { expect(r.x, `File ${w} trái`).toBeLessThanOrEqual(0.5); expect(r.x + r.width, `File ${w} phải`).toBeGreaterThanOrEqual(w - 0.5); }
     else { expect(r.width).toBeLessThanOrEqual(561); expect(Math.abs(r.x + r.width / 2 - w / 2)).toBeLessThan(2); }
-    const underlying = w <= 640 ? page.getByRole('button', { name: /, Documents$/ }) : viewTab(page, 'Edit');
-    const target = (await underlying.boundingBox())!;
     await page.touchscreen.tap(target.x + target.width / 2, target.y + target.height / 2);
     await expect(page.getByRole('dialog', { name: 'Documents' })).toHaveCount(0);
-    await expect(page.locator('.pv-menu-file')).toHaveCount(0);
+    await expect(menu).toHaveCount(0);
     const after = await page.evaluate(() => [document.querySelector('.pv-seg [aria-pressed="true"]')?.getAttribute('aria-label'), (document.querySelector('.ed-ta') as HTMLTextAreaElement).value.length]);
     expect(after, `${w}: không nút nào bị kích hoạt xuyên lớp mờ`).toEqual(before);
     await ctx.close();
@@ -1218,7 +1220,7 @@ test('Find trên điện thoại: kết quả nằm dưới thanh Find, không b
   expect(r.y).toBeGreaterThanOrEqual(r.findBottom - 1);
 });
 
-test('touch Zen entry keeps both trigger activations on touch', async ({ browser }) => {
+test('touch Zen entry keeps File, View, and Zen activations on touch', async ({ browser }) => {
   const ctx = await browser.newContext({ ...phone, viewport: { width: 320, height: 640 } });
   await seedSample(ctx);
   const page = await ctx.newPage();
@@ -1230,6 +1232,6 @@ test('touch Zen entry keeps both trigger activations on touch', async ({ browser
   });
   await enterZen(page, { touch: true });
   await expect(page.locator('.pv')).toHaveAttribute('data-zen', '1');
-  expect(await page.evaluate(() => (window as any).zenPointers)).toEqual(['touch', 'touch']);
+  expect(await page.evaluate(() => (window as any).zenPointers)).toEqual(['touch', 'touch', 'touch']);
   await ctx.close();
 });

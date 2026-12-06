@@ -56,7 +56,7 @@ while (queue.length) {
   // Trừ công thức và sơ đồ (KaTeX, Mermaid): chỉ cần khi tài liệu có, tải nền sau.
   // pipeline.*: bản dựng ở luồng chính khi worker không chạy được (nạp động từ render-client): cũng là lõi
   // Công cụ soạn/đọc cơ bản, gồm Output và các đường xuất đã thuộc lõi trước khi tách chunk.
-  const EDIT_LAZY = /\/(StudioFind|ReadFind|ReadNotes|ImageLightbox|ZenCards|MobileDocuments|MobileOutput|InspectorPanel|usePhoneSheet|mobile-read-chrome|phone-viewport|phone-key-menu|welcome-paste|chrome-tooltip|mobile-mode-tips|ShellDialogs|StudioAssets|StudioHistory|StudioSlides|export-html-css|studio-export-files|studio-file-import|studio-print|studio-take-over)\.[\w-]+\.js$/;
+  const EDIT_LAZY = /\/(StudioFind|SectionNav|ReadFind|ReadNotes|ImageLightbox|ZenCards|MobileDocuments|MobileFileSheet|MobileOutput|InspectorPanel|usePhoneSheet|mobile-read-chrome|phone-viewport|phone-key-menu|welcome-paste|chrome-tooltip|mobile-mode-tips|mobile-home-scroll|ShellDialogs|StudioAssets|StudioHistory|StudioSlides|export-html-css|studio-export-files|studio-file-import|studio-print|studio-take-over)\.[\w-]+\.js$/;
   for (const o of other) add(o, isCore && (isWorker(o) || /\/pipeline\.[\w-]+\.js$/.test(o) || EDIT_LAZY.test(o) || ((isWorker(u) || /\/pipeline\.[\w-]+\.js$/.test(u)) && !/math|katex|mermaid/i.test(o))));
 }
 

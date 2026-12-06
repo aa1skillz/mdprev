@@ -1,6 +1,9 @@
 import { Icon, type IconName } from './icons';
-import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { observeScrollChrome } from './mobile-read-chrome';
+import { useZenChrome } from './useZenChrome';
+import { readPct } from '../../lib/studio/reading';
+import type { ComponentChildren, RefObject } from 'preact';
 import type { ZCopy, ZCopyKind, ZPrefs } from './zen-prefs';
 
 const MOD = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl+'; // nhãn phím mở lệnh zen
@@ -38,19 +41,19 @@ interface Props {
   words: number; chars: number;
   selection: { words: number; chars: number } | null;
   saved: { ok: boolean; t: string };
-  prefs: ZPrefs; read: boolean; show: boolean; menu: boolean; dark: boolean;
+  prefs: ZPrefs; read: boolean; menu: boolean; copyTimer: RefObject<number>;
   goals: readonly number[];
   copied: ZCopyKind | '';
   showInitialChromeNote: boolean;
   /** vị trí thanh công cụ nổi trong viewport (null: ẩn). */
   sel: { left: number; top: number; bottom: number } | null;
   main: ToolBtn[]; more: ToolBtn[]; heads: ZHead[]; activeId: string;
-  /** % đã đọc ở mặt Read (null: mặt Write hoặc trang không cuộn được). */
-  progress: number | null; onSave: () => void;
+  onSave: () => void;
   readingMinutes: (words: number, progress: number | null) => number;
   onTool: (id: string) => void; onMenu: (open: boolean) => void;
   compositionTarget: () => HTMLTextAreaElement | null;
   onRead: (read: boolean) => void; onPrefs: (update: (p: ZPrefs) => ZPrefs) => void; onExit: () => void;
+  renderSectionNav: (openOutline: (opener: HTMLElement) => void, onStep: () => void) => ComponentChildren;
   onTheme: () => void; onJump: (id: string) => void; onCopy: (kind: ZCopyKind) => void;
   /** Trình chiếu: từ đầu hoặc từ slide đang viết. */
   onPresent: (here: boolean) => void;
@@ -59,8 +62,9 @@ interface Props {
 }
 
 /** Ba vùng chrome của zen, cùng ẩn/hiện theo `show`: rail outline bên trái, nút Copy + ⋯ ở góc trên phải, pill thống kê ở giữa dưới; cộng thanh công cụ nổi trên vùng bôi đen. */
-export default function ZenCards({ name, onHome, words, chars, selection, saved, prefs, read, show, menu, dark, goals, copied, showInitialChromeNote, sel, main, more, heads, activeId, progress, readingMinutes, onSave, onTool, onMenu, onRead, compositionTarget, onPrefs, onExit, onTheme, onJump, onCopy, onPresent, onMove }: Props) {
+export default function ZenCards({ name, onHome, words, chars, selection, saved, prefs, read, menu, copyTimer, goals, copied, showInitialChromeNote, sel, main, more, heads, activeId, readingMinutes, onSave, onTool, onMenu, onRead, compositionTarget, onPrefs, onExit, onTheme, onJump, onCopy, onPresent, onMove, renderSectionNav }: Props) {
   const Heading = onHome ? 'h2' : 'h1';
+  const { show, dark } = useZenChrome(copyTimer, onMenu);
   const [extra, setExtra] = useState(false);
   const [hint, setHint] = useState(() => !prefs.hinted);
   const updatePrefs = (patch: Partial<ZPrefs>) => onPrefs((p) => ({ ...p, ...patch }));
@@ -76,6 +80,19 @@ export default function ZenCards({ name, onHome, words, chars, selection, saved,
   const [rail, setRail] = useState(false); // rail mở bằng chạm (iOS không có hover)
   const [cmenu, setCmenu] = useState(false);
   const phoneChrome = useRef<HTMLDivElement>(null);
+  const outlineOpener = useRef<HTMLElement | null>(null);
+  const outlineClose = useRef<HTMLButtonElement>(null);
+  const previewScroller = useRef<HTMLElement | null>(null);
+  const [progress, setProgress] = useState<number | null>(null);
+  // Bấm ‹/› là điều hướng chủ động. Giữ dock hiện tại vị trí vừa nhảy tới.
+  const sectionTop = useRef<number | undefined>(undefined);
+  const rememberSectionJump = useCallback(() => { sectionTop.current = previewScroller.current?.scrollTop; }, []);
+  const openPhoneOutline = (opener: HTMLElement) => {
+    outlineOpener.current = opener;
+    setOutline(true);
+    onMenu(true);
+    setCmenu(false);
+  };
   const deferred = useRef<(() => void) | null>(null);
   const runWhenComposed = (action: () => void) => {
     const target = compositionTarget();
@@ -87,6 +104,10 @@ export default function ZenCards({ name, onHome, words, chars, selection, saved,
     }, { once: true });
     deferred.current = action;
   };
+  const previewScrollerline = outline && !!outlineOpener.current;
+  useLayoutEffect(() => {
+    if (menu && previewScrollerline && read) outlineClose.current?.focus({ preventScroll: true });
+  }, [menu, previewScrollerline, read]);
   const phoneRecall = useRef<HTMLButtonElement>(null);
   const [folded, setFolded] = useState(false);
   const [phoneHint, setPhoneHint] = useState(() => {
@@ -117,20 +138,49 @@ export default function ZenCards({ name, onHome, words, chars, selection, saved,
     phone.addEventListener('change', top);
     viewport?.addEventListener('resize', top);
     viewport?.addEventListener('scroll', top);
-    const out = wrapper.querySelector<HTMLElement>('.pv-out');
+    const out = previewScroller.current = wrapper.querySelector<HTMLElement>('.pv-out');
+    const wake = () => { if (phone.matches) reveal(); };
+    if (read) out?.addEventListener('click', wake);
     const stop = read && out ? observeScrollChrome(out, (hide) => {
       if (!phone.matches) return;
       if (hide) { setFolded(true); setPhoneHint(false); }
       else reveal();
-    }, () => !!phoneChrome.current?.querySelector(':focus-visible') && document.activeElement !== phoneRecall.current) : undefined;
+    }, () => {
+      const jumped = sectionTop.current === out.scrollTop;
+      sectionTop.current = undefined;
+      return jumped || (!!phoneChrome.current?.querySelector(':focus-visible') && document.activeElement !== phoneRecall.current);
+    }) : undefined;
     return () => {
       stop?.();
+      out?.removeEventListener('click', wake);
+      sectionTop.current = undefined;
       phone.removeEventListener('change', top);
       viewport?.removeEventListener('resize', top);
       viewport?.removeEventListener('scroll', top);
       wrapper.style.removeProperty('--zc-inset');
       wrapper.style.removeProperty('--zc-vh');
       setFolded(false);
+    };
+  }, [read]);
+  // Đo cả lúc nội dung đổi chiều cao (font, ảnh, wrap) mà người đọc chưa cuộn.
+  useLayoutEffect(() => {
+    const out = previewScroller.current;
+    const page = out?.querySelector('.pv-page');
+    if (!read || !out || !page) { setProgress(null); return; }
+    const measure = () => setProgress(readPct(out.scrollTop, out.scrollHeight, out.clientHeight));
+    const resize = new ResizeObserver(measure);
+    resize.observe(out);
+    resize.observe(page);
+    let frame = 0;
+    const scroll = () => {
+      if (!frame) frame = requestAnimationFrame(() => { frame = 0; measure(); });
+    };
+    out.addEventListener('scroll', scroll, { passive: true });
+    measure();
+    return () => {
+      resize.disconnect();
+      out.removeEventListener('scroll', scroll);
+      cancelAnimationFrame(frame);
     };
   }, [read]);
   const pct = prefs.goal > 0 ? Math.min(100, Math.round((words / prefs.goal) * 100)) : 0;
@@ -191,9 +241,11 @@ export default function ZenCards({ name, onHome, words, chars, selection, saved,
   const canDrag = !!onMove && !read;
   const endDrag = () => { setDrag(0); setOver(-1); setRail(false); };
   const dropAt = (before: number) => { const from = drag; endDrag(); if (from && from !== before) onMove?.(from, before); };
-  const outlineList = (cls: string, dnd = false) => (
+  const mainHeads = heads.filter((h) => h.level <= 3);
+  const phoneHeads = read ? heads : mainHeads;
+  const outlineList = (cls: string, dnd = false, items = mainHeads) => (
     <span class={cls} role="group" aria-label="Outline" onMouseDown={(ev) => { if (compositionTarget()) keep(ev); }}>
-      {heads.map((h) => (
+      {items.map((h) => (
         <button key={h.id} type="button" title={dnd && canDrag ? `${h.text} (drag to move the section)` : h.text}
           class={[h.id === activeId ? 'cur' : '', drag && over === h.line && drag !== h.line ? 'drop' : '', drag === h.line ? 'drag' : ''].filter(Boolean).join(' ')}
           aria-current={h.id === activeId ? 'true' : undefined} style={`padding-left:${10 + (Math.min(h.level, 3) - 1) * 14}px`}
@@ -227,10 +279,10 @@ export default function ZenCards({ name, onHome, words, chars, selection, saved,
         </div>
       )}
 
-      {heads.length > 0 && (
+      {mainHeads.length > 0 && (
         <nav ref={nav} onPointerEnter={() => keepCur(true)} class={'zc-keep zc-rail' + (on || prefs.pin ? ' on' : '') + (rail ? ' open' : '') + (prefs.pin ? ' pinned' : ghost)} aria-label="Outline">
           <button type="button" class="zc-ticks" aria-expanded={rail} aria-label="Outline" title="Outline" onClick={() => setRail(!rail)}>
-            {heads.map((h) => <i key={h.id} class={'zc-tick l' + Math.min(h.level, 3) + (h.id === activeId ? ' cur' : '')} />)}
+            {mainHeads.map((h) => <i key={h.id} class={'zc-tick l' + Math.min(h.level, 3) + (h.id === activeId ? ' cur' : '')} />)}
           </button>
           <div class="zc zc-rail-list">
             <div class="zc-ol-h">
@@ -246,18 +298,20 @@ export default function ZenCards({ name, onHome, words, chars, selection, saved,
         data-folded={read && folded && !pinned && prefs.chrome !== 'always' || undefined} data-typing={!read && !show && !pinned && prefs.chrome !== 'always' || undefined}>
         <button type="button" ref={phoneRecall} class="zc zc-phone-recall" aria-label="Show Zen controls" title="Show Zen controls"
           onFocus={(ev) => { if (ev.currentTarget.matches(':focus-visible')) reveal(); }}
-          onClick={reveal}><Icon n="dots" s={20} /></button>
+          onClick={reveal} />
         {read && phoneHint && !menu && <div class="zc zc-phone-hint">
-          <span>Scroll to read. Tap the dots for controls.</span>
+          <span>Tap the page or scroll up to show controls.</span>
           <button type="button" aria-label="Dismiss tip" title="Dismiss tip" onClick={dismissPhoneHint}><Icon n="x" s={20} /></button>
         </div>}
         <span class="zc-flash" role="status" aria-live="polite">{copied ? `Copied ${COPY_NAME[copied]}` : ''}</span>
+        {read && renderSectionNav(openPhoneOutline, rememberSectionJump)}
         <span class="zc zc-split" onMouseDown={keep}>
-          <span class="zc-phone-value">{read ? (progress === null ? null : `${progress}%`) : prefs.goal ? `${num(words)}/${num(prefs.goal)}` : null}</span>
-          {heads.length > 0 && <button type="button" class="zc-phone-outline" aria-label="Open outline" title="Open outline"
-            onClick={() => { setOutline(true); onMenu(true); setCmenu(false); }}><Icon n="outline" s={20} /></button>}
+          <span class="zc-phone-value">{read ? (progress === null ? null : `${progress}% · ${mins} min left`) : prefs.goal ? `${num(words)}/${num(prefs.goal)}` : null}</span>
+          {phoneHeads.length > 0 && <button type="button" class="zc-phone-outline" aria-label="Open outline" title="Open outline"
+            onClick={(ev) => openPhoneOutline(ev.currentTarget)}><Icon n="outline" s={20} /></button>}
           <button type="button" class="zc-phone-face" aria-label={read ? 'Write in Zen' : 'Read in Zen'} title={read ? 'Write in Zen' : 'Read in Zen'}
-            onClick={() => runWhenComposed(() => onRead(!read))}><Icon n={read ? 'pen' : 'book'} s={20} /></button>
+            onClick={() => runWhenComposed(() => onRead(!read))}>{read ? 'Write' : <Icon n="book" s={20} />}</button>
+          {read && <button type="button" class="zc-phone-read" aria-pressed="true" onClick={() => onRead(true)}>Read</button>}
           <button type="button" class={'zc-copy' + (copied ? ' ok' : '')} aria-label={primary === 'sel' ? 'Copy selection' : `Copy ${COPY_NAME[primary]}`}
             title={primary === 'sel' ? 'Copy the selected Markdown source (Alt+C)' : `Copy the whole document as ${COPY_NAME[primary]} (Alt+C)`} onClick={() => onCopy(primary)}>
             <Icon n={copied ? 'check' : 'copy'} s={15} />
@@ -265,7 +319,7 @@ export default function ZenCards({ name, onHome, words, chars, selection, saved,
           </button>
           <button type="button" class="zc-caret" aria-haspopup="menu" aria-expanded={cmenu} aria-label="Copy format" title="Choose copy format" onClick={() => { setCmenu(!cmenu); onMenu(false); }}><Icon n="chev" s={14} /></button>
           <i class="zc-sep" aria-hidden="true" />
-          <button type="button" class="zc-more" aria-haspopup="true" aria-expanded={menu} aria-label="Zen settings" title="Zen settings" onClick={() => { onMenu(!menu); setCmenu(false); setOutline(false); }}><Icon n="more" s={18} /></button>
+          <button type="button" class="zc-more" aria-haspopup="true" aria-expanded={menu} aria-label="Zen settings" title="Zen settings" onClick={() => { outlineOpener.current = null; onMenu(!menu); setCmenu(false); setOutline(false); }}><Icon n="more" s={18} /></button>
           <button type="button" class="zc-x" aria-label="Exit Zen" title="Exit Zen (Esc)" onClick={() => runWhenComposed(onExit)}><Icon n="exitZen" s={20} /></button>
         </span>
 
@@ -286,14 +340,14 @@ export default function ZenCards({ name, onHome, words, chars, selection, saved,
         )}
 
         {menu && (
-          <div class="zc zc-menu" data-outline={outline || undefined} role="group" aria-label="Zen settings">
-            {outline && heads.length > 0 && <div class="zc-phone-outline-list">
+          <div class="zc zc-menu" data-outline={outline || undefined} role={read && previewScrollerline ? 'dialog' : 'group'} aria-label={read && previewScrollerline ? 'Outline' : 'Zen settings'}>
+            {outline && phoneHeads.length > 0 && <div class="zc-phone-outline-list">
               <div class="zc-phone-outline-head"><span>Outline</span>
-                <button type="button" aria-label="Close outline" title="Close outline" onClick={() => {
+                <button type="button" ref={outlineClose} aria-label="Close outline" title="Close outline" onClick={() => {
                   onMenu(false); setOutline(false);
-                  phoneChrome.current?.querySelector<HTMLButtonElement>('.zc-phone-outline')?.focus({ preventScroll: true });
+                  requestAnimationFrame(() => outlineOpener.current?.focus({ preventScroll: true }));
                 }}><Icon n="x" s={20} /></button>
-              </div>{outlineList('zc-ol zc-ol-menu')}
+              </div>{outlineList('zc-ol zc-ol-menu', false, phoneHeads)}
             </div>}
             <div class="zc-phone-copy">
               <button type="button" onClick={() => { onMenu(false); onCopy(primary); }}>Copy {COPY_NAME[primary]}</button>
@@ -320,7 +374,7 @@ export default function ZenCards({ name, onHome, words, chars, selection, saved,
               <Seg label="Word goal" value={prefs.goal} opts={goals.map((g) => ({ v: g, t: g ? String(g) : 'Off' }))} onPick={(v) => updatePrefs({ goal: v })} />
               </>
             )}
-            {heads.length > 0 && (
+            {mainHeads.length > 0 && (
               <span class="zc-narrow-only">
                 <button type="button" class="zc-adv" aria-expanded={outline} onClick={() => setOutline(!outline)} title="Jump to a heading">Outline<b>{outline ? '−' : '+'}</b></button>
                 {outline && outlineList('zc-ol zc-ol-menu')}

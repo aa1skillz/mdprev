@@ -182,7 +182,7 @@ test.describe('studio: slides', () => {
     await page.setViewportSize({ width: 390, height: 800 });
     await page.goto(URL_);
     await expect(ta(page)).toBeVisible();
-    await page.getByRole('button', { name: 'File menu', exact: true }).click(); // thanh định dạng ẩn ở điện thoại: Present nằm trong menu File
+    await fileMenu(page).click();
     await page.getByRole('button', { name: 'Present', exact: true }).click();
     const right = await page.locator('.sl-btns button').last().evaluate((b) => b.getBoundingClientRect().right);
     expect(right).toBeLessThanOrEqual(390);

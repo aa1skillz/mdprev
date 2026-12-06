@@ -21,7 +21,7 @@ async function coldMobile(browser) {
       const key = (await caches.keys()).find((name) => name.startsWith('md-pre-'));
       return (await (await caches.open(key)).keys()).map(({ url }) => new URL(url).pathname);
     });
-    for (const chunk of ['MobileDocuments', 'MobileOutput', 'StudioSlides', 'phone-key-menu']) {
+    for (const chunk of ['MobileDocuments', 'MobileFileSheet', 'MobileOutput', 'StudioSlides', 'phone-key-menu']) {
       const path = cachedCore.find((path) => path.includes('/' + chunk + '.') && path.endsWith('.js'));
       expect(path, chunk + ' in core cache').toBeTruthy();
       console.log('core mobile chunk:', path);
@@ -29,12 +29,12 @@ async function coldMobile(browser) {
     await ctx.setOffline(true);
     await page.reload();
     await expect(page.locator('.ed-ta')).toHaveValue(draft);
-    await page.getByRole('button', { name: /, Documents$/ }).click();
+    await page.getByRole('button', { name: /^Documents,/ }).click();
     await expect(page.getByRole('dialog', { name: 'Documents' })).toBeVisible();
     await page.getByRole('button', { name: 'Back to document' }).click();
-    await page.getByRole('button', { name: 'File menu', exact: true }).click();
+    await page.getByRole('button', { name: 'File and view', exact: true }).click();
     const file = page.getByRole('dialog', { name: 'File', exact: true });
-    await file.getByRole('button', { name: 'Output and share', exact: true }).click();
+    await file.getByRole('button', { name: 'Output', exact: true }).click();
     const output = page.getByRole('dialog', { name: 'Output', exact: true });
     await expect(output).toBeVisible();
     const [download] = await Promise.all([
@@ -44,7 +44,13 @@ async function coldMobile(browser) {
     const bytes = readFileSync(await download.path(), 'utf8');
     expect(bytes).toBe(draft);
     await expect(output).toBeHidden();
-    await page.getByRole('button', { name: 'File menu', exact: true }).click();
+    await page.getByRole('button', { name: 'File and view', exact: true }).click();
+    await file.getByRole('button', { name: 'Template', exact: true }).click();
+    await expect(file.getByRole('button', { name: /^README\b/ })).toBeVisible();
+    await file.getByRole('button', { name: 'Back', exact: true }).click();
+    await file.getByRole('tab', { name: 'View', exact: true }).click();
+    await expect(file.getByRole('group', { name: 'App theme' })).toBeVisible();
+    await file.getByRole('tab', { name: 'File', exact: true }).click();
     await file.getByRole('button', { name: 'Present', exact: true }).click();
     await expect(page.locator('.sl-modal:modal .sl-doc')).toContainText('Offline mobile draft');
     await page.keyboard.press('Escape');
@@ -52,7 +58,7 @@ async function coldMobile(browser) {
     await page.locator('.ed-ta').focus();
     await page.getByRole('button', { name: 'More formatting', exact: true }).click();
     await expect(page.getByRole('dialog', { name: 'More formatting', exact: true }).getByRole('button', { name: 'Select all' })).toBeVisible();
-    console.log('cold mobile offline: Documents, Output, Present, exact Markdown download and editing sheet passed');
+    console.log('cold mobile offline: File, View, templates, Documents, Output, Present, exact Markdown download and editing sheet passed');
   } finally {
     await ctx.close();
   }

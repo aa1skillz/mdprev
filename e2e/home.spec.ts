@@ -36,7 +36,7 @@ test.describe('trang chủ công cụ-trước', () => {
       await page.setViewportSize(vp);
       await page.goto('/');
       await expect(page.locator('.pv')).toBeVisible();
-      if (vp.width === 390) await page.getByRole('button', { name: 'File menu', exact: true }).click();
+      if (vp.width === 390) await page.getByRole('button', { name: 'File and view', exact: true }).click();
       const about = page.locator('a[href="#about"]').filter({ visible: true });
       await expect(about).toHaveCount(1);
       await about.click();

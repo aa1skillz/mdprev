@@ -5,7 +5,7 @@ import { fileMenu, openPhoneOutput, ready, viewTab } from './helpers';
 test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
 
 const editor = (page: Page) => page.locator('.ed-ta');
-const title = (page: Page) => page.locator('.pv-compact-title strong');
+const title = (page: Page) => page.locator('.pv-documents-go');
 const toastUndo = (page: Page) => page.locator('.pv-toast').getByRole('button', { name: 'Undo', exact: true });
 
 async function dismissKeys(page: Page) {
@@ -15,14 +15,14 @@ async function dismissKeys(page: Page) {
 
 async function documents(page: Page) {
   await dismissKeys(page);
-  await page.getByRole('button', { name: /, Documents$/ }).tap();
+  await page.getByRole('button', { name: /^Documents,/ }).tap();
   return page.getByRole('dialog', { name: 'Documents' });
 }
 
 async function switchTab(page: Page, name: string) {
   const sheet = await documents(page);
   await sheet.getByRole('button', { name: new RegExp('^' + name.replace('.', '\\.')) }).tap();
-  await expect(title(page)).toHaveText(name);
+  await expect(title(page)).toHaveAttribute('aria-label', new RegExp('^Documents, ' + name.replace('.', '\\.') + ','));
   await expect(sheet).toBeHidden();
 }
 
@@ -97,9 +97,9 @@ async function seedJournal(page: Page) {
   await page.goto('/app/');
   await ready(page);
   await page.getByRole('button', { name: 'Open a file…', exact: true }).tap();
-  await expect(title(page)).toHaveText('other.md');
+  await expect(title(page)).toHaveAttribute('aria-label', /^Documents, other\.md,/);
   await (await documents(page)).getByRole('button', { name: 'Open file…', exact: true }).tap();
-  await expect(title(page)).toHaveText('journal.md');
+  await expect(title(page)).toHaveAttribute('aria-label', /^Documents, journal\.md,/);
   await viewTab(page, 'Edit').tap();
   await expect(editor(page)).toHaveValue('A');
   await editor(page).selectText();
@@ -125,7 +125,7 @@ async function reloadWithHeldLog(page: Page, holder: Page) {
 async function beginReplace(page: Page) {
   await dismissKeys(page);
   await fileMenu(page).tap();
-  await page.getByRole('button', { name: 'Replace with clipboard…', exact: true }).tap();
+  await page.getByRole('button', { name: 'Paste (replace with clipboard)', exact: true }).tap();
   await expect(page.locator('body')).toHaveAttribute('data-clipboard-read', 'true');
 }
 
@@ -164,7 +164,7 @@ test('Replace timeout restores the file with a fresh native stack and preserves 
   const release = await reloadWithHeldLog(page, holder);
   // File handles are session-only. Reattach a writable handle while the log is blocked.
   await fileMenu(page).tap();
-  await page.getByRole('button', { name: 'Save as…', exact: true }).tap();
+  await page.getByRole('button', { name: 'Save as', exact: true }).tap();
   await expect(page.locator('body')).toHaveAttribute('data-last-write', '[1,"journal.md","B","B"]');
   await beginReplace(page);
   await expect(editor(page)).toHaveValue('clipboard');
@@ -173,7 +173,7 @@ test('Replace timeout restores the file with a fresh native stack and preserves 
 
   await toastUndo(page).tap();
   await expect(editor(page)).toHaveValue('B');
-  await expect(title(page)).toHaveText('journal.md');
+  await expect(title(page)).toHaveAttribute('aria-label', /^Documents, journal\.md,/);
   for (const key of ['Control+z', 'Control+Shift+z']) {
     await editor(page).press(key);
     await expect(editor(page)).toHaveValue('B');

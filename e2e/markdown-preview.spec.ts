@@ -1588,7 +1588,7 @@ test.describe('studio: callout, math, mermaid, splitter, bài mặc định', ()
     await expect(ta(page)).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     await openView(page);
-    const r = await page.locator('.pv-menu-view').evaluate((m) => { const b = m.getBoundingClientRect(); return [b.left, b.right]; });
+    const r = await page.locator('.pv-file-sheet').evaluate((m) => { const b = m.getBoundingClientRect(); return [b.left, b.right]; });
     expect(r[0]).toBeGreaterThanOrEqual(0);
     expect(r[1]).toBeLessThanOrEqual(390);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);

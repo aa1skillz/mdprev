@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { openPhoneOutput, viewTab } from './helpers';
+import { openPhoneOutput, phoneFileAction, viewTab } from './helpers';
 
 test.use({ viewport: { width: 320, height: 568 }, isMobile: true, hasTouch: true });
 
@@ -9,8 +9,8 @@ const source = readFileSync('docs/mobile-v2/handoff/fixtures/stress.md', 'utf8')
   + Array.from({ length: 24 }, (_, i) => `## Section ${i}\n\n${'Paragraph. '.repeat(32)}`).join('\n\n');
 const editor = (page: Page) => page.locator('.ed-ta');
 const header = (page: Page) => page.locator('.pv-compact');
-const mode = (page: Page, name: string) => header(page).getByRole('button', { name: name === 'Documents' ? /, Documents$/ : name, exact: true });
-const documents = (page: Page) => page.getByRole('button', { name: /, Documents$/ }).first();
+const mode = (page: Page, name: string) => header(page).getByRole('button', { name: name === 'Documents' ? /^Documents,/ : name, exact: true });
+const documents = (page: Page) => page.getByRole('button', { name: /^Documents,/ }).first();
 const output = (page: Page) => page.getByRole('dialog', { name: 'Output', exact: true });
 const inspector = (page: Page) => page.getByRole('dialog', { name: 'Inspector', exact: true });
 
@@ -42,7 +42,7 @@ for (const [width, height] of [[320, 568], [360, 800], [390, 844], [412, 915], [
     await page.setViewportSize({ width, height });
     await open(page);
     const sizes: Record<string, number[]> = {};
-    for (const name of ['Read', 'Outline', 'Switch theme', 'File menu', 'Documents']) sizes[name] = await hitbox(mode(page, name), name);
+    for (const name of ['Read', 'Find', 'File and view', 'Documents']) sizes[name] = await hitbox(mode(page, name), name);
     await viewTab(page, 'Read').click();
     sizes.Edit = await hitbox(mode(page, 'Edit'), 'Edit');
     await viewTab(page, 'Edit').click();
@@ -64,7 +64,7 @@ for (const [width, height] of [[320, 568], [360, 800], [390, 844], [412, 915], [
     await openPhoneOutput(page);
     sizes.CloseOutput = await hitbox(output(page).getByRole('button', { name: 'Close' }), 'Close Output');
     await page.keyboard.press('Escape');
-    await mode(page, 'Outline').click();
+    await phoneFileAction(page, 'Outline');
     sizes.CloseInspector = await hitbox(inspector(page).getByRole('button', { name: 'Close Inspector' }), 'Close Inspector');
     await page.keyboard.press('Escape');
     await editor(page).focus();
@@ -139,7 +139,7 @@ test('Slice 5 · 200% text at 320px, local keyboard scrolling and no extra landm
   await page.getByRole('button', { name: 'Done editing' }).click();
   await documents(page).click();
   const docs = page.getByRole('dialog', { name: 'Documents' });
-  await expect(docs.locator('.mds-body')).toHaveCSS('font-size', '26px');
+  await expect(docs.getByRole('searchbox', { name: 'Filter documents' })).toHaveCSS('font-size', '32px');
   await docs.getByText('More', { exact: true }).click();
   await fits(docs.locator('.mds-top'));
   await fits(docs.locator('.mds-body'));
@@ -155,7 +155,7 @@ test('Slice 5 · 200% text at 320px, local keyboard scrolling and no extra landm
   await page.keyboard.press('Escape');
   await page.keyboard.press('Escape');
 
-  await mode(page, 'Outline').click();
+  await phoneFileAction(page, 'Outline');
   const body = inspector(page).locator('.pv-insp-body');
   await fits(body);
   await scrolls(body);
@@ -202,7 +202,7 @@ test('Slice 5 · resize/rotation keeps content and releases phone modals', async
   await expect(header(page)).toHaveCount(0);
 
   await page.setViewportSize({ width: 640, height: 800 });
-  await mode(page, 'Outline').click();
+  await phoneFileAction(page, 'Outline');
   await expect(inspector(page)).toBeVisible();
   await page.setViewportSize({ width: 768, height: 1024 });
   await expect(page.locator('dialog:modal, .pv-scrim')).toHaveCount(0);

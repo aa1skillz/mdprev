@@ -1,5 +1,7 @@
 ---
 import { url } from '../lib/url';
+import { PhoneHeader } from './islands/PhoneHeader';
+import mark from './brand-mark.json';
 import BrandLogo from './BrandLogo.astro';
 
 /** Header duy nhất của mọi bề mặt: `/` (home), `/app/` (app), `/app/inspect/` (inspect) và trang tĩnh (page: có điều hướng, không h1 riêng, không tìm kiếm). Inspect và page không nạp Shell/Palette nên không có ô tìm kiếm và nút `?`. */
@@ -10,7 +12,17 @@ const cur = (id: string): 'page' | undefined => (current === id ? 'page' : undef
 ---
 <header class="appbar" data-focus-hide>
   {tools && <a class="skip-link" href="#main" data-skip-editor>Skip to editor</a>}
-  {tools && <div id="appbar-slot-phone"></div>}
+  {tools && <>
+    <div id="appbar-slot-phone"><PhoneHeader editAction /></div>
+    <script is:inline>
+      {
+        const button = document.currentScript.previousElementSibling.querySelector('.pv-phone-theme');
+        button.setAttribute('aria-label', button.title = document.documentElement.dataset.theme === 'dark'
+          ? 'Switch to light theme' : 'Switch to dark theme');
+        button.disabled = false;
+      }
+    </script>
+  </>}
   <a class="appbar-brand" href={url('/')} aria-label="mdprev"><BrandLogo /></a>
   {tools && <span class="appbar-files" id="appbar-slot-files"></span>}
   {tools && (
@@ -48,6 +60,11 @@ const cur = (id: string): 'page' | undefined => (current === id ? 'page' : undef
     {variant === 'page' && <a class="appbar-cta" href={url('/app/')}>Open editor</a>}
   </span>
 </header>
+{tools && <svg class="appbar-mark-def" width="0" height="0" aria-hidden="true">
+  <symbol id="phone-brand-mark" viewBox={mark.viewBox} fill-rule="evenodd">
+    {mark.paths.map(({ d, transform }) => <path d={d} transform={transform} />)}
+  </symbol>
+</svg>}
 {variant === 'home' && <h1 class="appbar-h1">Online Markdown editor and viewer</h1>}
 <style is:global>
   .appbar-search .ic-find { display: none; }

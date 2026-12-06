@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { enterZen, fileMenu, viewTab } from './helpers';
+import { enterZen, phoneFind, fileMenu, viewTab } from './helpers';
 
 const viewport = { width: 390, height: 844 };
 const draft = '# First document\n\n' + 'First needle.\n\n'.repeat(120);
@@ -29,14 +29,14 @@ async function replaceFile(page: Page, title = 'Replacement') {
 
 async function goAbout(page: Page) {
   await fileMenu(page).tap();
-  await file(page).getByRole('link', { name: /About.*mdprev/ }).tap();
+  await file(page).getByRole('link', { name: 'About', exact: true }).tap();
 }
 
 async function betweenLayers(page: Page, layer = '') {
   await expect(page.locator('.pv-find')).toHaveCount(0);
-  await expect(page.locator('dialog:modal')).toHaveCount(layer && layer !== '.pv-menu-file' ? 1 : 0);
+  await expect(page.locator('dialog:modal')).toHaveCount(layer ? 1 : 0);
   const inZen = await page.locator('.home-tool .pv[data-zen]').count();
-  await expect(page.locator('html')).toHaveCSS('overflow-y', inZen || (layer && layer !== '.pv-menu-file') ? 'hidden' : 'visible');
+  await expect(page.locator('html')).toHaveCSS('overflow-y', inZen || layer ? 'hidden' : 'visible');
   await expect(page.locator('body')).toHaveCSS('overflow-y', 'visible');
   await expect.poll(() => page.evaluate((surface) => {
     const el = document.activeElement;
@@ -87,7 +87,7 @@ for (const [width, height] of [[390, 844], [360, 740]] as const) test.describe(`
       await page.goBack();
       await expect(page).not.toHaveURL(/#about$/);
     } },
-    { name: 'mở File menu', change: (page) => fileMenu(page).tap(), layer: '.pv-menu-file' },
+    { name: 'mở File menu', change: (page) => fileMenu(page).tap(), layer: '.pv-file-sheet' },
     { name: 'Read → File → About', change: goAbout, about: true },
     { name: 'đổi tab', prepare: (page) => replaceFile(page, 'Another tab'), change: async (page) => {
       await page.keyboard.press('Alt+1');
@@ -96,19 +96,19 @@ for (const [width, height] of [[390, 844], [360, 740]] as const) test.describe(`
     { name: 'thay file', change: replaceFile },
     { name: 'Edit → File → About', edit: true, change: goAbout, about: true },
     { name: 'mở Present', change: (page) => fileAction(page, 'Present'), layer: '.sl-modal' },
-    { name: 'mở Inspector', change: (page) => page.getByRole('button', { name: 'Outline', exact: true }).tap(), layer: 'dialog.pv-insp' },
-    { name: 'mở Output', change: (page) => fileAction(page, 'Output and share'), layer: '.pv-output-sheet' },
+    { name: 'mở Inspector', change: (page) => fileAction(page, 'Outline'), layer: 'dialog.pv-insp' },
+    { name: 'mở Output', change: (page) => fileAction(page, 'Output'), layer: '.pv-output-sheet' },
     { name: 'Present tải muộn → đổi mode', pending: {
       asset: 'StudioSlides', open: (page) => fileAction(page, 'Present'), surface: '.sl-modal',
     }, change: (page) => viewTab(page, 'Edit').tap() },
     { name: 'Inspector tải muộn → Esc', pending: {
-      asset: 'InspectorPanel', open: (page) => page.getByRole('button', { name: 'Outline', exact: true }).tap(), surface: 'dialog.pv-insp',
+      asset: 'InspectorPanel', open: (page) => fileAction(page, 'Outline'), surface: 'dialog.pv-insp',
     }, change: (page) => page.keyboard.press('Escape') },
     { name: 'Output tải muộn → About', pending: {
-      asset: 'MobileOutput', open: (page) => fileAction(page, 'Output and share'), surface: '.pv-output-sheet',
+      asset: 'MobileOutput', open: (page) => fileAction(page, 'Output'), surface: '.pv-output-sheet',
     }, change: goAbout, about: true },
     { name: 'Images tải muộn → About', pending: {
-      asset: 'StudioAssets', open: (page) => fileAction(page, 'Images…'), surface: '.hs.as',
+      asset: 'StudioAssets', open: (page) => fileAction(page, 'Images'), surface: '.hs.as',
     }, change: goAbout, about: true },
   ];
 
@@ -132,7 +132,7 @@ for (const [width, height] of [[390, 844], [360, 740]] as const) test.describe(`
       else if (row.name === 'Zen Read → Exit') {
         await readPane(page).focus();
         await page.keyboard.press('Control+f');
-      } else await fileAction(page, 'Find');
+      } else await phoneFind(page).tap();
       const chunk = await request;
       await row.change(page);
       if (row.layer) await expect(page.locator(row.layer)).toBeVisible();
@@ -143,14 +143,12 @@ for (const [width, height] of [[390, 844], [360, 740]] as const) test.describe(`
       await betweenLayers(page, row.layer);
       if (row.about) await scrollAboutAndBack(page, origin);
       if (row.layer) {
-        if (row.layer !== '.pv-menu-file') {
-          if (browserName === 'chromium') {
-            await page.mouse.move(20, 16);
-            await page.mouse.wheel(0, 160);
-          } else await page.keyboard.press('PageDown');
-          await page.waitForTimeout(250);
-          expect(await scrollY(page)).toBe(origin);
-        }
+        if (browserName === 'chromium') {
+          await page.mouse.move(20, 16);
+          await page.mouse.wheel(0, 160);
+        } else await page.keyboard.press('PageDown');
+        await page.waitForTimeout(250);
+        expect(await scrollY(page)).toBe(origin);
         await page.keyboard.press('Escape');
         await expect(page.locator(row.layer)).toBeHidden();
         await betweenLayers(page);
@@ -172,7 +170,7 @@ for (const [width, height] of [[390, 844], [360, 740]] as const) test.describe(`
       });
       mode.observe(document.querySelector('.pv')!, { subtree: true, childList: true });
     }, edit as NonNullable<typeof edit>);
-    await fileAction(page, 'Find');
+    await phoneFind(page).tap();
     await expect(page.locator('.pv')).toHaveAttribute('data-sview', 'src');
     await betweenLayers(page);
     await viewTab(page, 'Read').tap();
@@ -181,7 +179,7 @@ for (const [width, height] of [[390, 844], [360, 740]] as const) test.describe(`
 
   test('File → Esc → Find → Esc, rồi thay tài liệu xoá query', async ({ page }) => {
     await viewTab(page, 'Read').tap();
-    await fileAction(page, 'Find');
+    await phoneFind(page).tap();
     await find(page).fill('needle');
     await fileMenu(page).tap();
     await expect(file(page)).toBeVisible();
@@ -193,12 +191,12 @@ for (const [width, height] of [[390, 844], [360, 740]] as const) test.describe(`
     await page.keyboard.press('Escape');
     await betweenLayers(page);
 
-    await fileAction(page, 'Find');
+    await phoneFind(page).tap();
     await find(page).fill('needle');
     await replaceFile(page);
     await betweenLayers(page);
     await expect(readPane(page)).toBeVisible();
-    await fileAction(page, 'Find');
+    await phoneFind(page).tap();
     await expect(find(page)).toHaveValue('');
   });
 });
@@ -206,7 +204,7 @@ for (const [width, height] of [[390, 844], [360, 740]] as const) test.describe(`
 // WebKit Playwright không phát wheel trong context isMobile:true. Viewport và CSS phone giữ nguyên.
 for (const mode of ['Read', 'Edit'] as const) test(`wheel 160px trên Find ${mode} không cuộn document`, async ({ page }) => {
   if (mode === 'Read') await viewTab(page, 'Read').tap();
-  await fileAction(page, 'Find');
+  await phoneFind(page).tap();
   await expect(find(page)).toBeFocused();
   await expect(page.locator('html')).toHaveCSS('overflow-y', 'visible');
   const before = await scrollY(page);

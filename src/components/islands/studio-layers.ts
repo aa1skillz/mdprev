@@ -1,18 +1,52 @@
 export const layerNavigation = 'mdprev:layer-navigation';
+export const restoreSectionFocus = 'mdprev:restore-section-focus';
 const modals = new WeakMap<Element, { order: number; href: string }>();
-let sheetBackUrl: string | undefined;
+let sheetBack: { href: string; complete?: () => void } | undefined;
 
 /** Đóng sheet qua history nhưng giữ user activation cho lệnh được bấm cùng lúc. */
-export function backFromSheet() {
-  sheetBackUrl = location.href;
+export function backFromSheet(next?: () => void) {
+  const finish = next && layerRequests.claim();
+  sheetBack = {
+    href: location.href,
+    ...(next && finish && { complete: () => { if (finish()) next(); } }),
+  };
   history.back();
+}
+
+export function enterSheet(state: object, replace = false) {
+  const entry = { ...history.state, ...state };
+  if (replace || history.state?.mdprevSheet === 'handoff') history.replaceState(entry, '');
+  else history.pushState(entry, '');
+}
+
+/** Keep one Back step until the incoming layer can take over the File entry. */
+export function holdSheetEntry(action: () => void, replace: boolean) {
+  enterSheet({ mdprevSheet: 'handoff' }, replace);
+  const entry = history.state;
+  action();
+  const release = () => {
+    if (layerRequests.pending()) return;
+    requestAnimationFrame(() => {
+      // A new request may have superseded the original one before this frame.
+      if (layerRequests.pending() && history.state === entry) return;
+      unsubscribe();
+      if (history.state !== entry) return;
+      history.replaceState({ ...entry, mdprevSheet: null }, '');
+      backFromSheet();
+    });
+  };
+  const unsubscribe = layerRequests.subscribe(release);
+  release();
 }
 
 export function consumeSheetPop(event: Event) {
   if (event.type !== 'popstate') return false;
-  const sameUrl = sheetBackUrl === location.href;
-  sheetBackUrl = undefined;
-  return sameUrl;
+  const back = sheetBack;
+  sheetBack = undefined;
+  if (back?.href !== location.href) return false;
+  // Let popstate listeners and the browser’s scroll restoration finish before the next layer.
+  if (back.complete) setTimeout(back.complete, 0);
+  return true;
 }
 
 export function showNativeLayer(dialog: HTMLDialogElement) {
@@ -82,6 +116,8 @@ export const keyboardLayer = () => nativeLayer() ?? document.querySelector('.pal
 
 /** A request is the top layer until it mounts or is cancelled. */
 function createLayerRequests() {
+  const listeners = new Set<() => void>();
+  const notify = () => { for (const listener of listeners) listener(); };
   let token = 0;
   let pending: { cancel?: (() => void) | undefined } | undefined;
   const invalidate = () => {
@@ -89,15 +125,18 @@ function createLayerRequests() {
     pending = undefined;
     token++;
     request?.cancel?.();
+    if (request) notify();
     return !!request;
   };
   const claim = (cancel?: () => void) => {
     invalidate();
     const request = { cancel };
     pending = request;
+    notify();
     return () => {
       if (pending !== request) return false;
       pending = undefined;
+      notify();
       return true;
     };
   };
@@ -107,7 +146,39 @@ function createLayerRequests() {
       if (finish()) failed?.();
     });
   };
-  return { claim, invalidate, load, current: () => token };
+  return {
+    claim, invalidate, load, current: () => token, pending: () => !!pending,
+    subscribe(listener: () => void) {
+      listeners.add(listener);
+      return () => { listeners.delete(listener); };
+    },
+  };
 }
 
 export const layerRequests = createLayerRequests();
+
+const readingLayers = `:modal, ${popup}, .pv-insp[data-cover], .pv-scrim, .pv-rf, .pv-find:not([hidden]), .pv-nbar, .hs:not(.hs-embedded), .pv:not([data-wsclosed]) .wp`;
+
+/** Read chrome yields to mounted overlays and to requests still loading their UI. */
+export function watchReadingLayers(article: HTMLElement, update: (blocked: boolean) => void) {
+  let frame = 0;
+  const check = () => {
+    frame = 0;
+    update(layerRequests.pending() || !!document.querySelector(readingLayers));
+  };
+  const schedule = () => { if (!frame) frame = requestAnimationFrame(check); };
+  const observer = new MutationObserver((changes) => {
+    if (changes.some(({ target }) => !article.contains(target))) schedule();
+  });
+  observer.observe(document.body, {
+    subtree: true, childList: true, attributes: true,
+    attributeFilter: ['open', 'hidden', 'aria-modal', 'data-cover', 'data-wsclosed'],
+  });
+  const unsubscribe = layerRequests.subscribe(schedule);
+  check();
+  return () => {
+    unsubscribe();
+    observer.disconnect();
+    cancelAnimationFrame(frame);
+  };
+}

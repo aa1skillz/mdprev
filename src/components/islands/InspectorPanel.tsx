@@ -16,6 +16,7 @@ export interface InspectorPanelProps {
   onClose?: (() => void) | undefined;
   phone?: boolean;
   opener?: HTMLElement;
+  restoreFocus?: () => boolean;
   mode?: InspectorMode;
   /** Báo cáo của skill đang sửa (mode `skill`); undefined khi đang quét, null khi bản sao không có SKILL.md. */
   report?: SkillReport | null | undefined;
@@ -79,9 +80,9 @@ const SKILL_TABS: { id: InspectorTab; label: string }[] = [
 ];
 const tokensOf = (n: number): string => `~${n >= 10000 ? Math.round(n / 1000) + 'k' : n >= 1000 ? (n / 1000).toFixed(1) + 'k' : n}`;
 
-export default function InspectorPanel({ mode = 'doc', report, focusLine = null, onFix, onEditProp, onOpenFinding, tab, onTab, onClose, phone, opener, renderOutline, fmRows = [], issues = [], onGoto, trailing = 0, onFixTrailing, renderHistory, renderNotes, src = '', goal = 0, auth, onAuthExport, onAuthClear }: InspectorPanelProps) {
+export default function InspectorPanel({ mode = 'doc', report, focusLine = null, onFix, onEditProp, onOpenFinding, tab, onTab, onClose, phone, opener, restoreFocus, renderOutline, fmRows = [], issues = [], onGoto, trailing = 0, onFixTrailing, renderHistory, renderNotes, src = '', goal = 0, auth, onAuthExport, onAuthClear }: InspectorPanelProps) {
   const box = useRef<HTMLDialogElement>(null);
-  const sheet = usePhoneSheet(box, !!phone && 'inspector', onClose, opener);
+  const sheet = usePhoneSheet(box, !!phone && 'inspector', onClose, opener, undefined, restoreFocus);
   const Pane = phone ? 'dialog' : 'aside';
   const compactSkill = phone && mode === 'skill';
   const TABS = mode === 'skill' ? (compactSkill ? SKILL_TABS.slice(0, 3) : SKILL_TABS) : DOC_TABS;

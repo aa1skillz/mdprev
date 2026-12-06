@@ -1,5 +1,6 @@
 import { render, type RefObject } from 'preact';
 import { splitSlides } from '../../lib/studio/slides';
+import type { ThemeState } from '../../lib/studio/theme';
 import { SlideView, type SlideTheme } from './SlideView';
 
 interface PrintDocument {
@@ -51,15 +52,22 @@ export function printSlideDeck(h: string, { fileName, docStyle, slideDt, baseTit
 }
 
 /** In ra PDF: tên file gợi ý theo tên tài liệu (trình duyệt lấy từ document.title), tuỳ chọn mục lục ở đầu. */
-export function printDocument(toc: boolean, { fileName, baseTitle, ta, say, setPrintToc, valid }: PrintDocument & { setPrintToc: (toc: boolean) => void }) {
+export function printDocument(toc: boolean, { fileName, baseTitle, ta, say, setPrintToc, valid }: PrintDocument & { setPrintToc: (toc: boolean) => void }, theme: ThemeState | null) {
   document.title = fileName.replace(/\.[^./]*$/, '');
   setPrintToc(toc);
+  const appearance = theme ? document.createElement('style') : null;
+  if (appearance && theme) {
+    appearance.media = 'print';
+    appearance.textContent = theme.css.replace(':root', '.pv .pv-out');
+    document.head.append(appearance);
+  }
   let fin = false;
   const done = () => {
     if (fin) return;
     fin = true;
     document.title = baseTitle.current;
     setPrintToc(false);
+    appearance?.remove();
     window.removeEventListener('afterprint', done);
     if (!valid) ta.current?.focus({ preventScroll: true });
   };

@@ -1,6 +1,6 @@
 import { enterZen } from './helpers';
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { inspectorTab, ready, viewTab, seedSample } from './helpers';
+import { inspectorTab, fileMenu, ready, viewTab, seedSample } from './helpers';
 
 // Các test dưới đây được viết khi bài mặc định của /app/ còn là bài mẫu; gieo lại bài mẫu để chúng bắt đầu đúng như trước (xem seedSample trong helpers.ts).
 test.beforeEach(async ({ context }) => { await seedSample(context); });
@@ -251,18 +251,18 @@ for (const w of [1280, 1440]) for (const path of ['/', '/app/']) {
 const page_escape = (p: import('@playwright/test').Page) => p.keyboard.press('Escape');
 
 test.describe('sau review giai đoạn 3', () => {
-  test('Present với tới được: menu File ở điện thoại (Edit và Read), hàng tài liệu ở desktop (mọi chế độ)', async ({ browser }) => {
+  test('Present với tới được: File ở điện thoại (Edit và Read), hàng tài liệu ở desktop (mọi chế độ)', async ({ browser }) => {
     const ph = await browser.newContext({ viewport: { width: 390, height: 844 } });
     await seedSample(ph); // bài mặc định giờ là tờ giấy trống: gieo bài mẫu như trước (xem seedSample)
     const p1 = await ph.newPage();
     await open(p1);
     await expect(viewTab(p1, 'Read')).toBeVisible(); // tài liệu được seed ở Edit
-    await p1.getByRole('button', { name: 'File menu', exact: true }).click(); // Edit: thanh định dạng ẩn ở điện thoại, Present nằm trong menu File
+    await fileMenu(p1).click();
     await expect(p1.getByRole('button', { name: 'Present', exact: true })).toBeVisible();
     await page_escape(p1);
     await page_escape(p1);
     await viewTab(p1, 'Read').click();
-    await p1.getByRole('button', { name: 'File menu', exact: true }).click();
+    await fileMenu(p1).click();
     await expect(p1.getByRole('button', { name: 'Present', exact: true })).toBeVisible();
     await ph.close();
     const dt = await browser.newContext({ viewport: { width: 1440, height: 900 } });

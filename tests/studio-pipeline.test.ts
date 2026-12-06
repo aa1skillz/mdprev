@@ -84,3 +84,15 @@ describe('hasMath', () => {
     expect(hasMath('```bash\nkill $PID\n```\n\nthen $x+1$ ok')).toBe(true);
   });
 });
+
+describe('gợi ý Present từ bản dựng', () => {
+  it('nhận ba slide từ heading hoặc dấu phân slide cấp cao', async () => {
+    expect((await renderMarkdown('# One\n\n## Two\n\n## Three')).deck).toBe(true);
+    expect((await renderMarkdown('One\n\n---\n\nTwo\n\n---\n\nThree')).deck).toBe(true);
+  });
+
+  it('không đếm front matter, setext hay dấu phân trong code', async () => {
+    const md = '---\ntitle: Notes\n---\n\nHeading\n---\n\n```text\n---\n---\n```';
+    expect((await renderMarkdown(md)).deck).toBe(false);
+  });
+});

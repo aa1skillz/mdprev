@@ -1045,8 +1045,6 @@ html:not([data-studio='ready']) body:has(astro-island[component-url*='MarkdownSt
 @keyframes pv-reveal { to { visibility: visible; } }
 
 /* mục Export trong menu File chỉ có ở điện thoại */
-.pv-menu .pv-menu-phone { display: none; }
-@media (max-width: 640px) { .pv-menu .pv-menu-phone { display: flex; } }
 
 /* điện thoại: thanh trạng thái một hàng (chấm, số từ, kiểm tra, changes, đã lưu); menu File dùng gần hết chiều cao màn hình */
 @media (max-width: 640px) {
@@ -1583,22 +1581,7 @@ body { padding-left: env(safe-area-inset-left, 0px); padding-right: env(safe-are
   .pv[data-zen] .ed-hl, .pv[data-zen] .ed-ta { padding-bottom: calc(45vh + 72px); }
   .pv[data-zen][data-zread] .pv-page { padding-bottom: calc(40vh + 72px); }
 }
-/* Nền local đi theo nội dung, che bóng ở mép đã cuộn hết. Chỉ áp dụng cho bản xem trong app. */
-@media screen and (max-width: 640px) {
-  .pv-out .md-doc .cb > pre {
-    --code-scroll-edge: color-mix(in oklch, var(--code-fg) 24%, var(--code-bg));
-    background-image:
-      linear-gradient(to right, var(--code-bg) 18px, transparent),
-      linear-gradient(to left, var(--code-bg) 18px, transparent),
-      linear-gradient(to right, var(--code-scroll-edge), transparent),
-      linear-gradient(to left, var(--code-scroll-edge), transparent);
-    background-position: left, right, left, right;
-    background-size: 36px 100%, 36px 100%, 18px 100%, 18px 100%;
-    background-repeat: no-repeat;
-    background-attachment: local, local, scroll, scroll;
-  }
-}
-.zc-top :is(.zc-phone-recall, .zc-phone-value, .zc-phone-face, .zc-phone-outline, .zc-phone-hint, .zc-phone-outline-list, .zc-phone-copy) { display: none; }
+.zc-top :is(.zc-phone-recall, .zc-phone-value, .zc-phone-face, .zc-phone-read, .zc-phone-outline, .zc-phone-hint, .zc-phone-outline-list, .zc-phone-copy) { display: none; }
 @media screen and (max-width: 640px) {
   .pv[data-zen] :is(.zc-corner, .zc-sel, .zc-rail) { display: none; }
   .pv[data-zen] .zc-top {
@@ -1618,7 +1601,12 @@ body { padding-left: env(safe-area-inset-left, 0px); padding-right: env(safe-are
   .zc-top .zc-split button { border: 0; border-radius: 24px; }
   .zc-top .zc-phone-value:not(:empty) { display: block; padding-inline: 12px 4px; font-size: var(--t-sm); }
   .zc-top[data-folded] .zc-split, .zc-top[data-typing]:not(:focus-within) .zc-split { display: none; }
-  .zc-top[data-folded] .zc-phone-recall { display: grid; place-items: center; }
+  .zc-top[data-folded] .zc-phone-recall { display: block; position: absolute; clip-path: inset(50%); pointer-events: none; }
+  .pv[data-zread] .zc-top .zc-phone-face, .pv[data-zread] .zc-top .zc-phone-read {
+    display: inline-flex; padding-inline: 8px; font-size: var(--t-sm);
+  }
+  .pv[data-zread] .zc-top .zc-phone-read { color: var(--ink); background: var(--hover); cursor: default; }
+  .pv[data-zread] .zc-top[data-folded] { pointer-events: none; }
   .zc-top .zc-phone-hint {
     display: flex; align-items: center; gap: 4px; position: absolute; bottom: calc(100% + 8px);
     width: min(280px, calc(100vw - 24px)); padding-inline: 12px 0; font-size: var(--t-sm); color: var(--sub);
@@ -1646,6 +1634,17 @@ body { padding-left: env(safe-area-inset-left, 0px); padding-right: env(safe-are
   .pv[data-zread] .pv-out { background: var(--paper); }
   .pv[data-zen][data-zread] .pv-page { padding: var(--s5) 20px calc(88px + env(safe-area-inset-bottom)); }
   .pv[data-zen][data-zread] .pv-out::after { content: none; }
+  .pv[data-zen][data-zread] .md-doc .cb-h { padding-block: 2px; font-size: var(--t-xs); }
+  .pv[data-zen][data-zread] .md-doc .cb > pre {
+    padding-block-start: 6px;
+    white-space: pre-wrap;
+    word-break: break-all;
+  }
+}
+@media screen and (max-width: 360px) {
+  .pv[data-zread] .zc-top .zc-split { max-width: 100%; }
+  .pv[data-zread] .zc-top .zc-split button { min-width: 44px; flex-shrink: 0; }
+  .pv[data-zread] .zc-top .zc-phone-value { min-width: 0; white-space: normal; line-height: 1.25; }
 }
 @media (max-width: 640px) { .appbar:has(.pv-files-btn) .appbar-brand { margin-right: 0; } } /* chừa chỗ cho nút Files và giữ tên mdprev */
 @media (max-width: 360px) { body .appbar { padding: 0 8px; gap: 2px; } body .appbar .appbar-r { gap: 0; } }  /* 320px: 5 nút 44px vẫn vừa một hàng */
@@ -1660,7 +1659,7 @@ body { padding-left: env(safe-area-inset-left, 0px); padding-right: env(safe-are
 }
 /* bàn phím mở trên điện thoại: bỏ header và banner SAMPLE, nhường chỗ cho vùng gõ (cờ đặt bởi MarkdownStudio khi hàng phím hiện) */
 @media (max-width: 640px), (pointer: coarse) and (max-height: 500px) {
-  html[data-kb] :is(.appbar, .pv-samplebar) { display: none; }
+  html[data-kb] .appbar { display: none; }
 }
 @media (max-width: 640px), (pointer: coarse) and (max-width: 899px) and (max-height: 500px) {
   html[data-kb] :is(.pv-bar, .pv-mode, .pv-tools) { display: none; }
@@ -1789,29 +1788,63 @@ button.pv-note-go:hover { background: var(--hover); }
 }
 @media print { .pv-nbar, .pv-nedit, .pv-nundo { display: none; } }
 
+.appbar-mark-def { position: absolute; }
 #appbar-slot-phone { display: none; }
 @media screen and (max-width: 640px) {
   .appbar:has(> #appbar-slot-phone) { min-height: 48px; }
-  body .appbar:has(.pv-compact) { padding-inline: 0; }
-  .appbar:has(.pv-compact) > :not(#appbar-slot-phone, .skip-link) { display: none; }
+  body .appbar:has(.pv-compact) { padding-inline: 0; gap: 0; }
+  /* Match known header children so :has() invalidation stays out of the document subtree. */
+  .appbar:has(.pv-compact) > :is(.appbar-brand, .appbar-ins, .appbar-where, .appbar-r, .appbar-slot-export),
+  .appbar:has(.pv-compact) > .appbar-files:not(:has(.pv-menu-open)) { display: none; }
+  .appbar:has(.pv-compact) .appbar-files:has(.pv-menu-open) button:not(.pv-menu-open button) { display: none; }
   #appbar-slot-phone:not(:empty) { display: block; flex: 1; min-width: 0; }
+  #appbar-slot-phone:has(.pv-compact:not([data-phone-static])) [data-phone-static]:not(:focus-within) { display: none; }
   .pv-compact {
     box-sizing: border-box; display: flex; align-items: center; height: 47px;
-    padding-inline: 4px 2px; background: var(--bg); color: var(--ink);
+    padding-inline: var(--s4); background: var(--bg); color: var(--ink);
   }
-  .pv-compact .pv-btn {
-    display: inline-flex; align-items: center; justify-content: center; flex: none;
-    min-width: 44px; height: 44px; padding: 0; border: 0; letter-spacing: 0;
+  .pv-compact button {
+    display: inline-flex; align-items: center; justify-content: center; flex: 0 0 44px;
+    min-width: 44px; height: 44px; padding: 0; border: 0;
+    background: transparent; color: var(--sub); font: inherit; cursor: pointer;
   }
-  .appbar .pv-compact .appbar-theme::before { content: none; }
-  .pv-compact .pv-compact-title { flex: 1; min-width: 0; justify-content: flex-start; gap: 2px; }
-  .pv-compact-title strong { display: flex; overflow: hidden; white-space: nowrap; font-weight: 600; }
-  .pv-compact-title strong span { overflow: hidden; text-overflow: ellipsis; }
-  .pv-save-dot { width: 6px; height: 6px; border-radius: 50%; margin-inline: 4px; flex: none; background: var(--ok); }
-  .pv-save-dot[data-dirty] { background: var(--warn); }
-  .pv-save-dot[data-error] { background: var(--err); }
-  .pv-compact-title small { color: var(--err); font-size: var(--t-xs); flex: none; }
-  .pv-phone-view > .pv-insp-btn, .pv-phone-view .pv-menuwrap > .pv-btn { display: none; }
+  .pv-compact button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .pv-compact button:active { background: var(--hover); }
+  .pv-compact .pv-compact-title { position: relative; color: var(--accent); }
+  .pv-compact-mark { flex: none; }
+  .pv-compact > [role='group'] { margin-inline-start: auto; }
+  .pv-phone-filename { display: flex; min-width: 0; max-width: 100%; white-space: nowrap; overflow: hidden; }
+  .pv-phone-filename > span { overflow: hidden; text-overflow: ellipsis; }
+  .pv-phone-filename bdi { flex: none; }
+  .pv-compact-sample {
+    flex: none; padding: 2px var(--s1); border-radius: var(--s1);
+    background: var(--accent-bg); color: var(--accent); font-size: var(--t-xs); font-weight: 600;
+  }
+  .pv-compact .pv-phone-present {
+    flex: 0 0 auto; gap: 4px; padding-inline: 8px; border-radius: var(--s1);
+    color: var(--accent); background: var(--accent-bg); font-size: var(--t-xs); font-weight: 600;
+    border-block: 6px solid var(--bg);
+  }
+  .pv-compact .pv-mobile-mode { width: 44px; color: var(--accent); }
+  .pv-phone-theme .ic-sun, html[data-theme='dark'] .pv-phone-theme .ic-moon { display: none; }
+  html[data-theme='dark'] .pv-phone-theme .ic-sun { display: block; }
+
+  .pv-save-dot {
+    position: absolute; inset: 10px 7px auto auto; width: 6px; height: 6px;
+    border-radius: 50%; background: var(--ok);
+  }
+  .pv-save-dot[data-unsaved] { background: var(--warn); }
+  .pv-phone-edit-status {
+    display: flex; flex: none; align-items: center; gap: var(--s1); min-height: 22px;
+    padding-inline: var(--s4); color: var(--sub); font-size: var(--t-sm); white-space: nowrap;
+    border-top: 1px solid var(--line);
+  }
+  html[data-kb] .pv-phone-edit-status { display: none; }
+  .pv-phone-edit-status > :last-child { flex: none; font-variant-numeric: tabular-nums; }
+  .pv-file-name {
+    display: flex; justify-content: center; flex: none; padding: var(--s2) var(--s4) 0;
+    min-height: 26px; color: var(--sub); font-weight: 600;
+  }
 
   body:has(.wc-host) .appbar-files:not(:has(.pv-menu-open)),
   body:has(.wc-host) .appbar-files:has(.pv-menu-open) button:not(.pv-menu button),
@@ -1831,9 +1864,6 @@ button.pv-note-go:hover { background: var(--hover); }
     height: 48px; border-bottom: 1px solid var(--line); pointer-events: auto; transition: transform 160ms ease;
   }
   body:has(.pv[data-read-hidden]:not([data-zen])) .pv-compact:not(:has(:focus-visible)) { transform: translateY(-100%); }
-  body:has(.pv[data-mobile][data-sview='pv']:not([data-zen])) .appbar:has(.pv-menu) { z-index: 80; }
-  body:has(.pv[data-mobile][data-sview='pv']:not([data-zen])) .pv-compact:has(.pv-menu) { pointer-events: none; }
-  .pv-compact .pv-menu { pointer-events: auto; }
   .pv-vb:has(.pv-rf) { flex-direction: column; }
   .pv[data-mobile] .pv-rf .pv-find {
     position: relative; order: -1; flex: none; inset: auto; margin: 56px 8px 0;
@@ -1841,12 +1871,10 @@ button.pv-note-go:hover { background: var(--hover); }
   .pv[data-mobile][data-zen] .pv-rf .pv-find,
   .pv[data-mobile]:has(> .pv-save-error[data-error]) .pv-rf .pv-find { margin-top: 8px; }
   .pv[data-mobile] .pv-vb:has(.pv-rf) .pv-page { padding-top: 16px; }
-  .pv[data-mobile] .pv-vb:has(.pv-rf) .pv-samplebar { margin-top: 0; }
   .pv[data-mobile][data-sview='pv']:not([data-zen]) > .pv-save-error[data-error] { margin-top: 48px; }
-  .pv[data-mobile] .pv-out > .pv-samplebar { margin-top: 48px; }
-  .pv[data-mobile][data-sview='pv'] .pv-out > .pv-samplebar + .pv-page { padding-top: 16px; }
   .pv[data-mobile][data-sview='pv']:not([data-zen]) .pv-prog { position: fixed; z-index: 14; top: 0; }
   .pv[data-mobile]:not([data-zen]) .pv-out .md-doc :is(h1, h2, h3, h4, h5, h6, [data-h1], [id]) { scroll-margin-top: 56px; }
+  .pv-out .md-doc table { background-image: none; }
 
   .pv-insp-tabs { gap: 4px; padding-inline: 4px; }
   .pv-insp-tabs [role='tab'] { min-width: 44px; padding-inline: 3px; }
@@ -1857,11 +1885,25 @@ button.pv-note-go:hover { background: var(--hover); }
 }
 
 /* Thông báo phone độc lập với footer ẩn và chrome tự thu. Node luôn mounted. */
-.pv-phone-flash { display: none; }
+.pv-phone-flash, .pv-mode-hint { display: none; }
 @media (max-width: 640px) {
-  .pv-phone-flash:not(:empty) { display: block; position: fixed; z-index: 90; top: 60px; inset-inline: 8px; padding: 8px 12px; background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; pointer-events: none; font-size: var(--t-sm); }
+  :is(.pv-phone-flash, .pv-mode-hint):not(:empty) { display: block; position: fixed; z-index: 90; top: 60px; inset-inline: 8px; padding: 8px 12px; background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; pointer-events: none; font-size: var(--t-sm); }
+  .pv-phone-flash[data-opened] { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  html:not([data-kb]) .pv-phone-flash:is([data-opened], [data-sample]):not(:empty) {
+    top: auto; bottom: calc(12px + env(safe-area-inset-bottom)); inset-inline: var(--s4);
+    max-width: 328px; margin-inline: auto;
+  }
+  html:not([data-kb]) .pv:has(.pv-section-nav:not([hidden])) .pv-phone-flash:is([data-opened], [data-sample]):not(:empty) {
+    bottom: calc(62px + env(safe-area-inset-bottom));
+  }
   html[data-kb] .pv-phone-flash:not(:empty) { top: auto; bottom: calc(100% - var(--keys-bottom, 100%) + var(--keys-height) + 8px); }
-  .pv-phone-flash:empty { display: block; position: fixed; width: 0; height: 0; overflow: hidden; }
+  html[data-kb] .pv-phone-flash[data-opened] { display: none; }
+  :is(.pv-phone-flash[data-sample], .pv-mode-hint):not(:empty) { border: 0; border-radius: 8px; }
+  .pv-mode-hint:not(:empty) { width: max-content; max-width: min(328px, calc(100% - 16px)); box-sizing: border-box; margin-inline: auto; }
+  .pv[data-sview='src'] > .pv-mode-hint:not(:empty) {
+    top: auto; bottom: calc(100% - var(--keys-bottom, 100%) + var(--keys-height) + 8px);
+  }
+  :is(.pv-phone-flash, .pv-mode-hint):empty { display: block; position: fixed; width: 0; height: 0; overflow: hidden; }
 }
 
 @media (max-width: 640px) {
@@ -1875,7 +1917,7 @@ button.pv-note-go:hover { background: var(--hover); }
     padding: 0 0 env(safe-area-inset-bottom);
     border: 0;
     border-top: 1px solid var(--line2);
-    border-radius: 16px 16px 0 0;
+    border-radius: var(--sheet-radius) var(--sheet-radius) 0 0;
     min-height: min(56dvh, 360px);
   }
   dialog.pv-insp:not([open]) { display: none; }
@@ -1890,8 +1932,8 @@ button.pv-note-go:hover { background: var(--hover); }
   .pv-insp-body :is(.pv-insp-h, .pv-ol, .pv-insp-issue, .pv-note-acts button) { min-height: 44px; }
   dialog.pv-insp .hs button { min-width: 44px; min-height: 44px; }
 }
-@media screen { html:has(:is(.pv-insp, .pv-output-sheet, .sl-modal):modal) { overflow: hidden; } }
-@media print { dialog.pv-insp, .pv-output-sheet, .sl-modal { display: none; } }
+@media screen { html:has(:is(.pv-insp, .pv-output-sheet, .pv-file-sheet, .sl-modal):modal) { overflow: hidden; } }
+@media print { dialog.pv-insp, .pv-output-sheet, .pv-file-sheet, .sl-modal { display: none; } }
 
 @media screen and (max-width: 640px) {
   /* Cùng thang chữ ở 100%, theo cỡ chữ gốc của người đọc khi tăng text size. */
@@ -1899,12 +1941,7 @@ button.pv-note-go:hover { background: var(--hover); }
     --t-xs: .6875rem; --t-sm: .75rem; --t-base: .8125rem; --t-md: .875rem;
     --t-lg: 1.125rem; --t-d2: 2.125rem; --t-d3: 2.875rem;
   }
-  .pv-compact-title strong { font-size: var(--t-md); }
   .pv-keys button:focus-visible, .pv-insp-tabs [role='tab']:focus-visible { outline-offset: -2px; }
-  .pv-compact .pv-menu button:disabled { opacity: 1; color: var(--dim); }
-  .pv-compact .pv-menu :is(button, a.pv-menu-link) {
-    font-size: var(--t-md); overflow-wrap: anywhere; flex-wrap: wrap;
-  }
   dialog.pv-insp .pv-insp-tabs {
     margin-inline: 12px; padding: 4px; gap: 4px; border: 0; border-radius: 10px; background: var(--side);
   }
@@ -1928,20 +1965,251 @@ button.pv-note-go:hover { background: var(--hover); }
 }
 
 
-.pv-mode-hint { display: none; }
 @media screen and (max-width: 640px) {
-  .pv-mode-hint {
-    display: flex; align-items: center; gap: 4px; box-sizing: border-box;
-    position: fixed; z-index: 12; bottom: calc(16px + env(safe-area-inset-bottom)); inset-inline: 12px;
-    max-width: 340px; margin-inline: auto; padding-inline-start: 12px;
-    background: var(--surface); color: var(--sub); border: 1px solid var(--line2); border-radius: 8px;
-    font-size: var(--t-sm); pointer-events: none;
+  .pv-section-nav {
+    position: absolute;
+    z-index: 1;
+    inset: auto 16px calc(12px + env(safe-area-inset-bottom));
+    max-width: 328px;
+    margin-inline: auto;
+    display: grid;
+    grid-template-columns: 48px minmax(44px, 1fr) 48px;
+    border: 1px solid var(--line);
+    border-radius: 32px;
+    overflow: hidden;
+    background: color-mix(in oklab, var(--surface) 97%, transparent);
+    color: var(--ink);
+    box-shadow: var(--shadow-section-nav);
+    font: 500 var(--t-md)/1.3 'Be Vietnam Pro', system-ui, sans-serif;
+    user-select: none;
   }
-  .pv-mode-hint button {
-    flex: none; display: grid; place-items: center; margin-inline-start: auto;
-    width: 44px; height: 44px; padding: 0; border: 0; background: transparent;
-    color: var(--ink); font: inherit; font-size: var(--t-lg); cursor: pointer; pointer-events: auto;
+  html[data-kb] .pv-section-nav, .pv-section-nav[hidden] { display: none; }
+  .pv:not([data-zen]) .pv-section-nav[data-scrolling]:not(:has(:focus-visible)) { visibility: hidden; }
+  .zc-top .pv-section-nav {
+    inset: auto auto calc(100% + 8px) 50%;
+    transform: translateX(-50%);
+    width: min(328px, calc(100vw - 32px));
+    box-sizing: border-box;
+    background: var(--surface);
   }
-  html[data-kb] .pv-mode-hint,
-  body:has(.wc-host, .pv[data-read-hidden], [aria-modal='true']) main > .pv-mode-hint { display: none; }
+  .zc-top:is([data-folded], :has(.zc-menu, .zc-cmenu)) .pv-section-nav,
+  .zc-top:has(.pv-section-nav) .zc-split .zc-phone-outline { display: none; }
+  .zc-top:has(.pv-section-nav:not([hidden])) .zc-phone-hint { bottom: calc(100% + 64px); }
+  .pv[data-zen][data-zread]:has(.pv-section-nav) .pv-page {
+    padding-bottom: max(calc(128px + env(safe-area-inset-bottom)), calc(120px + var(--zc-inset, 0px)));
+  }
+  .pv-section-nav button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-width: 44px;
+    min-height: 46px;
+    padding: 0 4px;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+  }
+  .pv-section-nav button[aria-disabled='true'] { color: var(--dim); cursor: default; }
+  .pv-section-nav button:focus-visible { outline: 2px solid var(--accent); outline-offset: -4px; border-radius: 24px; }
+  .pv-section-nav svg { flex: none; width: 18px; height: 18px; }
+  .pv-section-current span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  body:has(.pv-section-nav) main > .pv-mode-hint {
+    bottom: calc(68px + env(safe-area-inset-bottom));
+  }
+
+  /* The existing Read padding already clears the bar. Keep that space when
+     Auto hides it or an overlay opens, and add the phone safe area. */
+  .pv[data-sview='pv'] .pv-vb:has(.pv-section-nav) .pv-page {
+    padding-bottom: calc(120px + env(safe-area-inset-bottom));
+  }
+}
+@media print, (min-width: 641px) { .pv-section-nav { display: none; } }
+
+@media screen and (max-width: 640px) {
+  dialog.pv-file-sheet {
+    box-sizing: border-box;
+    position: fixed;
+    inset: auto 0 var(--file-viewport-bottom, 0px);
+    width: 100%;
+    max-width: none;
+    max-height: calc(min(100dvh, var(--file-viewport-height, 100dvh)) - var(--s3));
+    margin: 0;
+    padding: 0 0 env(safe-area-inset-bottom);
+    overflow: hidden;
+    border: 0;
+    border-top: 1px solid var(--line2);
+    border-radius: var(--sheet-radius) var(--sheet-radius) 0 0;
+    background: var(--surface);
+    color: var(--ink);
+    font: 400 var(--t-base)/1.35 'Be Vietnam Pro', system-ui, sans-serif;
+  }
+  .pv-file-sheet[open] { display: flex; flex-direction: column; }
+  /* Hàng phím nằm trong stacking context riêng để ghim vào visualViewport. */
+  .pv-keys:has(~ .pv-scrim[data-keys]) { pointer-events: none; }
+  /* Giữ click sau pointerup trên nút ⋯ để cú chạm mở sheet không rơi xuống scrim. */
+  .pv-keys-more > .pv-key, .pv-menu-keys { pointer-events: auto; }
+  .pv-keys:has(~ .pv-scrim[data-keys])::before {
+    content: ''; position: absolute; inset: -1px 0 0; z-index: 1; pointer-events: none;
+  }
+  .pv-file-sheet::backdrop, .pv .pv-scrim[data-keys], .pv-keys:has(~ .pv-scrim[data-keys])::before {
+    background: var(--scrim);
+  }
+  .pv .pv-scrim[data-keys] { animation: none; }
+  .pv-menu-keys {
+    padding-top: 0;
+    border-radius: var(--sheet-radius) var(--sheet-radius) 0 0;
+  }
+  .pv-file-sheet::before, .pv-menu-keys::before {
+    content: ''; flex: none; width: 36px; height: 4px; margin: 8px auto 0;
+    border-radius: 2px; background: var(--line2);
+  }
+  .pv-file-sheet :is(button, a) {
+    box-sizing: border-box; display: flex; align-items: center; gap: var(--s2);
+    min-height: 44px; padding: 0 var(--s2); border: 0; background: transparent;
+    color: inherit; font: inherit; text-align: left; text-decoration: none; cursor: pointer;
+  }
+  .pv-file-sheet button:disabled { color: var(--dim); cursor: default; }
+  .pv-file-sheet :is(button, a):focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .pv-file-sheet-head {
+    display: flex; align-items: center; flex: none; gap: var(--s2);
+    padding: 0 var(--s3); border-bottom: 1px solid var(--line);
+  }
+  .pv-file-sheet-head > button { justify-content: center; min-width: 44px; }
+  .pv-file-sheet-head h2 { flex: 1; margin: 0; font-size: var(--t-lg); font-weight: 600; }
+  .pv-file-tabs { display: flex; flex: 1; gap: var(--s2); }
+  .pv-key-tabs {
+    gap: var(--s2); padding: 0; margin: 0; border-radius: 0;
+    border-bottom: 1px solid var(--line); background: transparent;
+  }
+  :is(.pv-file-tabs, .pv-key-tabs) button { justify-content: center; flex: 1; font-size: var(--t-md); }
+  .pv-key-tabs button { border-radius: 0; color: var(--ink); font-weight: 400; }
+  .pv-key-tabs button[aria-selected='true'] { color: var(--ink); background: transparent; }
+  :is(.pv-file-tabs, .pv-key-tabs) [aria-selected='true'] { box-shadow: inset 0 -2px var(--accent); }
+  .pv-file-body {
+    overflow: auto; overscroll-behavior: contain; min-height: 0; padding: var(--s1) var(--s3) var(--s2);
+    scroll-padding-block: var(--s2);
+  }
+  .pv-file-sheet:has(.pv-file-body[data-more])::after {
+    content: ''; position: absolute; inset: auto 0 env(safe-area-inset-bottom); height: 28px;
+    pointer-events: none; background: linear-gradient(transparent, var(--surface));
+  }
+  .pv-file-grid { padding-block: var(--s1); }
+  .pv-file-grid :is(button, a) {
+    flex-direction: column; justify-content: center; gap: 6px; width: 100%;
+    min-height: 64px; padding: var(--s1) 2px; border: 0; border-radius: var(--s1);
+    font-size: var(--t-sm); text-align: center; overflow-wrap: normal;
+  }
+  .pv-file-grid :is(button, a):active { background: var(--hover); }
+  .pv-file-grid .pv-file-present {
+    grid-column: 1 / -1; flex-direction: row; gap: var(--s2); min-height: 56px; margin-bottom: var(--s1);
+    border: 2px solid color-mix(in oklab, var(--accent) 20%, transparent);
+    color: var(--accent); background: var(--accent-bg); font-weight: 600;
+  }
+  .pv-file-grid .pv-file-present .ic { color: inherit; }
+  .pv-file-grid .pv-file-clear button:enabled .ic { color: var(--err); }
+  .pv-file-settings { padding: 6px var(--s1) var(--s2); }
+  .pv-file-settings h3 { margin: var(--s3) 0 var(--s1); font-size: var(--t-base); color: var(--sub); }
+  .pv-file-choice {
+    display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    align-items: center; gap: var(--s1); margin-bottom: var(--s2);
+  }
+  .pv-file-choice > div {
+    display: flex; border: 1px solid var(--line); border-radius: var(--radius);
+  }
+  .pv-file-choice button {
+    justify-content: center; flex: 1 1 0; min-width: 0; padding-inline: 2px;
+    border-radius: calc(var(--radius) - 1px); font-size: var(--t-sm);
+  }
+  .pv-file-choice [aria-pressed='true'] { background: var(--accent-bg); }
+  .pv-file-toggles > button { justify-content: space-between; width: 100%; padding-inline: 0 6px; }
+  .pv-file-toggles > button > .ic { order: 1; }
+  .pv-file-toggles .pv-sw {
+    position: relative; flex: none; width: 34px; height: 20px; box-sizing: border-box;
+    border: 1px solid var(--dim); border-radius: 10px; background: var(--side);
+  }
+  .pv-file-toggles .pv-sw::after {
+    content: ''; position: absolute; top: 3px; left: 3px; width: 12px; height: 12px;
+    border-radius: 50%; background: var(--sub);
+  }
+  .pv-file-toggles [aria-checked='true'] .pv-sw { border-color: var(--accent); background: var(--accent); }
+  .pv-file-toggles [aria-checked='true'] .pv-sw::after { transform: translateX(14px); background: var(--on-accent); }
+  .pv-file-history { display: flex; gap: var(--s2); }
+  .pv-file-history button { flex: 1; justify-content: center; }
+  .pv-file-settings footer { margin-top: var(--s2); }
+  .pv-file-status { margin: var(--s2) 0 0; color: var(--sub); font-size: var(--t-sm); }
+  .pv-file-sheet .pv-file-template { justify-content: space-between; width: 100%; border-bottom: 1px solid var(--line); }
+  .pv-file-template small { color: var(--sub); }
+}
+
+/* Documents uses the same phone chrome as the app header. */
+@media screen and (max-width: 640px) {
+  html:has(dialog.mds:modal) { overflow: hidden; }
+  .mds {
+    position: fixed; inset: 0; width: 100%; height: 100dvh; max-width: none; max-height: none;
+    margin: 0; border: 0; padding: 0; box-sizing: border-box; overflow: hidden;
+    background: var(--bg); color: var(--ink); font: 400 var(--t-base)/1.5 'Be Vietnam Pro', system-ui, sans-serif;
+  }
+  .mds[open] { display: flex; flex-direction: column; }
+  .mds :is(button, summary, a) {
+    min-width: 44px; min-height: 44px; padding: var(--s1) var(--s2); border: 0; border-radius: var(--radius);
+    background: transparent; color: inherit; font: inherit; text-align: start; cursor: pointer; box-sizing: border-box;
+  }
+  .mds button:disabled { color: var(--dim); cursor: default; }
+  .mds :is(button, summary, a, input):focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  /* WebKit can style programmatic focus on Back as keyboard focus after a touch. */
+  html[data-pointer-focus] .mds .mds-back:focus { outline: none; }
+  .mds :is(button, summary, a):active { background: var(--hover); }
+  .mds-top {
+    min-height: 48px; flex: none; display: flex; align-items: center; gap: var(--s1);
+    padding: env(safe-area-inset-top) var(--s4) 0; border-bottom: 1px solid var(--line);
+  }
+  .mds-top h2 { min-width: 0; margin: 0 auto 0 0; font-size: var(--t-lg); }
+  .mds :is(.mds-back, .mds-head-action) { display: grid; place-items: center; color: var(--sub); }
+  .mds-body {
+    padding: var(--s4) var(--s4) calc(var(--s5) + env(safe-area-inset-bottom));
+    overflow: auto; overscroll-behavior: contain;
+  }
+  .mds-status { margin: 0 0 var(--s2); color: var(--sub); font-size: var(--t-sm); }
+  .mds input {
+    min-width: 0; min-height: 44px; padding: var(--s2) var(--s3); box-sizing: border-box;
+    border: 0; border-radius: var(--radius); font: inherit; font-size: 1rem; background: var(--side); color: var(--ink);
+  }
+  .mds-filter { position: relative; display: block; color: var(--dim); }
+  .mds-filter .ic { position: absolute; inset-inline-start: var(--s3); top: 13px; pointer-events: none; }
+  .mds-filter input { width: 100%; padding-inline-start: var(--s6); }
+  .mds h3 { margin: var(--s5) var(--s2) var(--s1); font-size: var(--t-sm); font-weight: 500; color: var(--dim); }
+  .mds ul { margin: 0; padding: 0; list-style: none; }
+  .mds-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+  .mds .mds-name {
+    display: grid; grid-template-columns: minmax(0, 1fr); align-content: center; min-height: 56px; width: 100%; padding: var(--s1) var(--s2); box-sizing: border-box; overflow: hidden;
+  }
+  .mds-name-line { display: flex; align-items: center; gap: var(--s2); }
+  .mds-name :is(strong, small) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .mds-name strong { font-size: var(--t-md); font-weight: 600; }
+  .mds-name small { font-size: var(--t-sm); color: var(--sub); }
+  .mds-current {
+    flex: none; padding: 1px var(--s1); border-radius: var(--radius); background: var(--accent-bg);
+    color: var(--accent); font-size: var(--t-xs);
+  }
+  .mds .mds-more { display: grid; place-items: center; color: var(--dim); }
+  .mds-row-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; padding: var(--s1); background: var(--surface); border-radius: var(--radius); }
+  .mds-row-actions input { flex: 1 1 100%; }
+  .mds-tools :is(button, a, summary) { display: flex; align-items: center; width: 100%; }
+  .mds-tools summary::after { content: '▸'; margin-left: auto; }
+  .mds-tools details[open] summary::after { content: '▾'; }
+  .mds-tools details > :is(button, a) { padding-inline-start: var(--s5); }
+  .mds-toast { margin-top: auto; padding: 0 var(--s3) env(safe-area-inset-bottom); border-top: 1px solid var(--accent); background: var(--surface); }
+  .mds-toast button { color: var(--accent); }
+}
+@media print { dialog.mds { display: none; } }
+
+@media screen and (max-width: 380px) {
+  .pv-phone-present span { display: none; }
+}
+@media screen and (max-width: 328px) {
+  .pv-compact:has(.pv-phone-present) { padding-inline: 6px; }
 }

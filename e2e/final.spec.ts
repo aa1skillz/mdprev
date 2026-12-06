@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import { ready, seedSample, openPhoneOutput } from './helpers';
+import { ready, seedSample, openPhoneOutput, fileMenu, phoneFileAction, openView } from './helpers';
 
 // Các test dưới đây được viết khi bài mặc định của /app/ còn là bài mẫu; gieo lại bài mẫu để chúng bắt đầu đúng như trước (xem seedSample trong helpers.ts).
 test.beforeEach(async ({ context }) => { await seedSample(context); });
@@ -56,7 +56,7 @@ test('/app/: CLS khi nạp và dựng sơ đồ gần 0 (kiểm chặn lỗi nh�
 });
 
 test('/app/: chunk editor không nạp được thì header vẫn hiện sau ~2,5 s (lưới an toàn)', async ({ page }) => {
-  await page.route('**/MarkdownStudio.*.js', (r) => r.abort());
+  await page.route(/\/MarkdownStudio\.[^/?]+\.js(?:\?.*)?$/, (r) => r.abort());
   await page.goto('/app/');
   const ins = page.locator('.appbar-ins summary');
   await expect(ins).toBeHidden();
@@ -65,11 +65,11 @@ test('/app/: chunk editor không nạp được thì header vẫn hiện sau ~2,
 
 test('điện thoại: lỗi chunk vẫn giữ wordmark, theme và một header', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.route('**/MarkdownStudio.*.js', (r) => r.abort());
+  await page.route(/\/MarkdownStudio\.[^/?]+\.js(?:\?.*)?$/, (r) => r.abort());
   await page.goto('/app/');
   const header = page.locator('.appbar');
   await expect(header).toHaveCount(1);
-  await expect(header.getByRole('link', { name: 'mdprev' })).toBeVisible();
+  await expect(header.getByRole('link', { name: 'mdprev' })).toBeVisible({ timeout: 6000 });
   await expect(header.getByRole('button', { name: 'Switch theme' })).toBeEnabled();
   await expect(page.locator('.pv-compact')).toHaveCount(0);
 });
@@ -82,7 +82,7 @@ test('điện thoại 390px: một header và một Output, tải đúng Markdow
   await expect(header).toHaveCount(1);
   const height = (await header.boundingBox())!.height;
   expect(height).toBe(48);
-  await expect(header.locator('.pv-compact-title strong')).toHaveText('better-meetings.md');
+  await expect(header.locator('.pv-documents-go')).toHaveAccessibleName(/^Documents, better-meetings\.md,/);
   await expect(page.locator('.pv-bar .pv-title')).toBeHidden();
   await expect(page.locator('.pv-lint, .pv-outbtn, .pv-rail, .pv-fm')).toHaveCount(0);
   await openPhoneOutput(page);
@@ -105,11 +105,17 @@ for (const scheme of ['light', 'dark'] as const) {
     await expect(page.getByRole('dialog', { name: 'Output', exact: true })).toBeVisible();
     expect((await new AxeBuilder({ page }).analyze()).violations.map((v) => v.id)).toEqual([]);
     await page.keyboard.press('Escape');
-    await page.getByRole('button', { name: 'Outline', exact: true }).click();
+    await fileMenu(page).click();
+    await expect(page.getByRole('tabpanel', { name: 'File' })).toBeVisible();
+    expect((await new AxeBuilder({ page }).analyze()).violations.map((v) => v.id)).toEqual([]);
+    await openView(page);
+    expect((await new AxeBuilder({ page }).analyze()).violations.map((v) => v.id)).toEqual([]);
+    await page.keyboard.press('Escape');
+    await phoneFileAction(page, 'Outline');
     await page.getByRole('tab', { name: 'Checks' }).click();
     expect((await new AxeBuilder({ page }).analyze()).violations.map((v) => v.id)).toEqual([]);
     await page.keyboard.press('Escape');
-    await page.getByRole('button', { name: /, Documents$/ }).click();
+    await page.getByRole('button', { name: /^Documents,/ }).click();
     await expect(page.getByRole('dialog', { name: 'Documents' })).toBeVisible();
     expect((await new AxeBuilder({ page }).analyze()).violations.map((v) => v.id)).toEqual([]);
     await ctx.close();

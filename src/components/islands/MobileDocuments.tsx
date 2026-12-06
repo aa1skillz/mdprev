@@ -6,10 +6,10 @@ import { recentAge, recentDocuments } from '../../lib/studio/recent';
 import type { TabsState } from '../../lib/studio/tabs';
 import { Icon } from './icons';
 import { backFromSheet, layerNavigation, showNativeLayer } from './studio-layers';
-import '../../styles/mobile-documents.css';
 
 interface Props {
   request: number;
+  invoker: HTMLElement | null;
   compact: boolean;
   status: string;
   tabs: TabsState;
@@ -49,7 +49,7 @@ export default function MobileDocuments(p: Props) {
   const useEntry = () => { if (!atDocuments()) history.pushState({ ...history.state, mdprevDocuments: location.href }, ''); };
   const show = () => {
     if (!box.current || box.current.open) return;
-    opener.current = document.querySelector('.pv-documents-go');
+    opener.current = p.invoker ?? document.querySelector('.pv-documents-go');
     showNativeLayer(box.current);
     setOpen(true);
   };
@@ -98,7 +98,7 @@ export default function MobileDocuments(p: Props) {
       dialog?.removeEventListener(layerNavigation, navigate);
       window.removeEventListener('popstate', pop);
     };
-  }, [p.compact, row, rename]);
+  }, [p.compact, p.invoker, row, rename]);
   useEffect(() => {
     if (!open || p.workspace) return;
     let live = true;
@@ -115,8 +115,8 @@ export default function MobileDocuments(p: Props) {
     const title = source ? docTitle(source) : '';
     if (!matches(name, title)) return [];
     const info = <>
-      <strong title={name}>{name}</strong>
-      <small>{[active && 'Current', title, source !== null && `Edited ${recentAge(t.updatedAt, Date.now())}`].filter(Boolean).join(' · ')}</small>
+      <span class="mds-name-line"><strong title={name}>{name}</strong>{active && <span class="mds-current">Current</span>}</span>
+      <small>{[closed ? title.slice(0, 80) : title, source !== null && `Edited ${recentAge(t.updatedAt, Date.now())}`].filter(Boolean).join(' · ')}</small>
     </>;
     return [<li key={t.id} class="mds-row" data-active={active || undefined}>
       {closed ? <div class="mds-name">{info}</div> :
@@ -168,18 +168,21 @@ export default function MobileDocuments(p: Props) {
     onCancel={cancel}>
     {open && <>
       <div class="mds-top">
-        <button type="button" class="mds-back" aria-label="Back to document" title="Back to document" onClick={exit}><Icon n="chevl" /></button>
+        <button type="button" class="mds-back" aria-label="Back to document" onClick={exit}><Icon n="chevl" s={20} /></button>
         <h2 id="mds-title">Documents</h2>
-        {p.onOpen && <button type="button" class="mds-head-action" aria-label="Open file…" title="Open a file" disabled={p.readOnly}
+        {p.onOpen && <button type="button" class="mds-head-action" aria-label="Open file…" disabled={p.readOnly}
           onClick={() => run(p.onOpen!)}><Icon n="folder" s={20} /></button>}
-        <button type="button" class="mds-head-action mds-new" aria-label="New" title="Create a document" disabled={p.readOnly}
+        <button type="button" class="mds-head-action" aria-label="New" disabled={p.readOnly}
           onClick={() => run(p.onNew)}><Icon n="fplus" s={20} /></button>
       </div>
       <div class="mds-body">
         <p class="mds-status">{p.status}</p>
         {!p.workspace && <>
-          <input class="mds-filter" type="search" aria-label="Filter documents" placeholder="Filter documents" value={filter}
-            onInput={(ev) => { setFilter(ev.currentTarget.value); setRow(''); setRename(''); }} />
+          <label class="mds-filter">
+            <Icon n="phoneFind" s={18} />
+            <input type="search" aria-label="Filter documents" placeholder="Filter documents" value={filter}
+              onInput={(ev) => { setFilter(ev.currentTarget.value); setRow(''); setRename(''); }} />
+          </label>
           {q && !opened.length && !closed.length && !recent.length && <p role="status">No matching documents.</p>}
           {list('Open documents', opened)}
         </>}

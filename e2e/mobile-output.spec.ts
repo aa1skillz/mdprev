@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { unzipSync } from 'fflate';
 import { extractRawText } from 'mammoth';
 import { expect, test, type Page } from '@playwright/test';
-import { fileMenu, openPhoneOutput, phoneInspectorClose, ready, viewTab } from './helpers';
+import { fileMenu, phoneFileAction, openPhoneOutput, phoneInspectorClose, openView, ready, viewTab } from './helpers';
 
 const draft = '# Better meetings\n\n## Agenda\n\nChữ tiếng Việt 🌱.\n';
 test.use({ viewport: { width: 320, height: 568 }, reducedMotion: 'reduce', hasTouch: true });
@@ -34,7 +34,7 @@ test('Output: 15 lệnh ở 320px, modal, trap Tab và Back/Escape từng lớp'
   await expect(output(page).getByText('better-meetings.md', { exact: true })).toBeVisible();
   await expect(output(page).getByText('Edits are kept in this browser. Download to keep a copy in a file.')).toBeVisible();
   expect(await page.locator('dialog[open]').count()).toBe(1);
-  expect(await page.locator('.pv-compact [aria-label="File menu"]').evaluate((el) => { (el as HTMLElement).focus(); return document.activeElement === el; })).toBe(false);
+  expect(await page.locator('.pv-compact [aria-label="File and view"]').evaluate((el) => { (el as HTMLElement).focus(); return document.activeElement === el; })).toBe(false);
   const primary = [/^Word /, /^Markdown /, /^Print \/ Save PDF/, /^Copy Markdown/, /^Copy HTML/, /^Copy formatted text/, /^Share link/, /^Share with password/];
   const formats = [/^HTML /, /^EPUB /, /^LaTeX /, /^TextPack /, /^PDF with contents/, /^Slides PDF/, /^Open a vault for ZIP/];
   for (const [section, actions] of [[output(page), primary], [more(page), formats]] as const) {
@@ -75,7 +75,7 @@ test('Output: 15 lệnh ở 320px, modal, trap Tab và Back/Escape từng lớp'
   await expect(trigger(page)).toBeFocused();
 
   await fileMenu(page).click();
-  await page.getByRole('dialog', { name: 'File', exact: true }).getByRole('button', { name: 'Output and share', exact: true }).click();
+  await page.getByRole('dialog', { name: 'File', exact: true }).getByRole('button', { name: 'Output', exact: true }).click();
   await output(page).getByRole('button', { name: 'Close' }).click();
   await expect(trigger(page)).toBeFocused();
 
@@ -263,9 +263,9 @@ test('Output: Save to file dùng handle, báo lỗi ghi và có đường tải 
     }] });
   }, draft);
   await openApp(page);
-  await page.getByRole('button', { name: /, Documents$/ }).click();
+  await page.getByRole('button', { name: /^Documents,/ }).click();
   await page.getByRole('button', { name: 'Open file…', exact: true }).click();
-  await expect(page.locator('.pv-compact-title strong')).toHaveText('ORIGINAL FILE.md');
+  await expect(page.locator('.pv-documents-go')).toHaveAccessibleName(/^Documents, ORIGINAL FILE\.md,/);
   await openPhoneOutput(page);
   await expect(output(page).getByText(/Saved to file/)).toBeVisible();
   await output(page).getByRole('button', { name: 'Save to file', exact: true }).click();
@@ -294,7 +294,7 @@ test('File Save as hủy picker trên phone, Output vẫn tải bản sao', asyn
   });
   await openApp(page);
   await fileMenu(page).click();
-  await page.getByRole('button', { name: 'Save as…', exact: true }).click();
+  await page.getByRole('button', { name: 'Save as', exact: true }).click();
   await expect(page.locator('body')).toHaveAttribute('data-picker', 'cancelled');
   await expect(page.locator('.pv-flash').filter({ hasText: /saved|download requested/i })).toHaveCount(0);
   await openPhoneOutput(page);
@@ -342,7 +342,7 @@ test('Inspector: skill copy giữ Overview, Findings và Outline trên phone', a
   await page.getByRole('button', { name: 'Edit a copy' }).click();
   await page.waitForURL('**/app/');
   await expect(page.locator('.pv')).toHaveAttribute('data-ws', '1');
-  await page.locator('.pv-compact').getByRole('button', { name: 'Outline', exact: true }).click();
+  await phoneFileAction(page, 'Outline');
   const inspector = page.getByRole('dialog', { name: 'Inspector', exact: true });
   await expect(inspector.getByRole('tab')).toHaveCount(3);
   for (const tab of ['Overview', 'Findings', 'Outline']) {
@@ -359,7 +359,7 @@ test('Inspector: skill copy giữ Overview, Findings và Outline trên phone', a
   await expect(viewTab(page, 'Read')).toBeVisible();
   await page.locator('.ed-ta').fill('# Skill with a cursor issue ');
   await page.locator('.pv-keys-done').click();
-  await fileMenu(page).click();
+  await openView(page);
   await page.getByRole('button', { name: 'Issue on this line: Trailing whitespace', exact: true }).click();
   await expect(inspector.getByRole('tab')).toHaveCount(3);
   await expect(inspector.getByRole('tab', { name: /^Findings/ })).toHaveAttribute('aria-selected', 'true');
@@ -376,7 +376,7 @@ test('Inspector: một sheet, đổi đủ tab, History và Notes thật', async
     getSelection()?.addRange(range);
   });
   await page.getByRole('toolbar', { name: 'Highlight selection' }).getByRole('button', { name: 'Highlight: yellow' }).click();
-  await page.locator('.pv-compact').getByRole('button', { name: 'Outline', exact: true }).click();
+  await phoneFileAction(page, 'Outline');
   const inspector = page.getByRole('dialog', { name: 'Inspector', exact: true });
   await expect(inspector.getByRole('heading', { name: 'Inspector' })).toBeVisible();
   await expect(phoneInspectorClose(page)).toBeFocused();
@@ -393,13 +393,13 @@ test('Inspector: một sheet, đổi đủ tab, History và Notes thật', async
   }
   await page.goBack();
   await expect(inspector).toBeHidden();
-  await expect(page.locator('.pv-compact').getByRole('button', { name: 'Outline', exact: true })).toBeFocused();
+  await expect(fileMenu(page)).toBeFocused();
   await page.goForward();
   await expect(phoneInspectorClose(page)).toBeFocused();
   await expect(inspector.getByRole('tab', { name: 'Outline', exact: true })).toHaveAttribute('aria-selected', 'true');
   await page.keyboard.press('Escape');
   await expect(inspector).toBeHidden();
-  await expect(page.locator('.pv-compact').getByRole('button', { name: 'Outline', exact: true })).toBeFocused();
+  await expect(fileMenu(page)).toBeFocused();
   await openPhoneOutput(page);
   await expect(output(page).getByText(/Notes stay in this browser/)).toBeVisible();
 });

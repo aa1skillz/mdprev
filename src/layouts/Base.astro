@@ -109,12 +109,10 @@ const ld = jsonLd.map((o) => JSON.stringify(o).replace(/</g, '\\u003c'));
       </div>
     </div>
     {shell && view === 'app' && <template id="phone-mode-tip"
-      data-src="Arrows move one character. Brackets select a word. The book opens Read."
-      data-pv="The pencil opens Edit. The list opens Outline. Find Output in the dots menu."
-      data-documents="The folder opens a file. The page with a plus starts a new document.">
-      <div class="pv-mode-hint" role="note">
-        <span></span><button type="button" aria-label="Dismiss tip" title="Dismiss tip">×</button>
-      </div>
+      data-src="Book icon opens Read"
+      data-pv="Pencil opens Edit · File has Outline and Output"
+      data-documents="Plus icon starts a new document">
+      <div class="pv-mode-hint" role="status" aria-live="polite" aria-atomic="true"></div>
     </template>}
     {shell && <Shell client:idle />}
     {shell && <Palette client:idle />}

@@ -69,7 +69,11 @@ export function useEditorSizing({
   // Khi ngắt dòng, lớp tô màu phải rộng đúng bằng vùng chữ của ô soạn.
   useEffect(() => {
     const t = ta.current; if (!wrapped || !t) return;
-    const sync = () => t.parentElement?.style.setProperty('--zw', t.clientWidth + 'px');
+    // The hidden pane reports 0. Keep its last width so switching back does not reflow the wrapped layer twice.
+    const sync = () => {
+      const width = t.clientWidth;
+      if (width) t.parentElement?.style.setProperty('--zw', width + 'px');
+    };
     sync();
     const ro = new ResizeObserver(sync); ro.observe(t);
     return () => { ro.disconnect(); t.parentElement?.style.removeProperty('--zw'); };

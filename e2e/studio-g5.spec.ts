@@ -284,8 +284,15 @@ test.describe('studio g5: slides', () => {
       await page.goto(URL_);
       await expect(ta(page)).toBeVisible();
       page.once('dialog', (d) => void d.accept());
-      await fileMenu(page).click();
-      await page.getByRole('button', { name: 'Sample' }).click();
+      if (w <= 640) {
+        const documents = page.getByRole('dialog', { name: 'Documents', exact: true });
+        await page.getByRole('button', { name: /^Documents,/ }).click();
+        await documents.locator('summary').filter({ hasText: /^More$/ }).click();
+        await documents.getByRole('button', { name: 'Load sample', exact: true }).click();
+      } else {
+        await fileMenu(page).click();
+        await page.getByRole('button', { name: 'Sample', exact: true }).click();
+      }
       // Sample mở thẳng Read trên mobile. Desktop cần chuyển sang Read để làm nóng sơ đồ.
       if (w <= 640) await expect(viewTab(page, 'Edit')).toBeVisible();
       else await viewTab(page, 'Read').click();

@@ -14,10 +14,25 @@
   // Nút theme tự đổi (không qua bus) để chạy cả ở /app/inspect/, nơi không nạp Shell.
   document.querySelectorAll<HTMLButtonElement>('.appbar [data-theme-toggle]').forEach((b) => b.addEventListener('click', () => setDark(!isDark())));
   // tooltip của nút theme nói rõ một cú bấm sẽ làm gì (aria-label giữ "Switch theme"); theo dõi mọi nguồn đổi theme (nút, phím d, hệ điều hành, Palette)
+  const phone = document.querySelector<HTMLElement>('[data-phone-static]');
+  const phoneTheme = phone?.querySelector<HTMLButtonElement>('.pv-phone-theme');
   const syncThemeTitle = () => {
     const dark = isDark(), sys = document.documentElement.dataset['themeSource'] === 'system';
     document.querySelectorAll<HTMLButtonElement>('.appbar [data-theme-toggle]').forEach((b) => { b.title = `Switch to ${dark ? 'light' : 'dark'}${sys ? ' (now following the system)' : ''}`; });
+    phoneTheme?.setAttribute('aria-label', phoneTheme.title = dark ? 'Switch to light theme' : 'Switch to dark theme');
   };
+  if (phone && document.querySelector('astro-island[component-url*="MarkdownStudio"]')) {
+    setTimeout(() => {
+      if (!phone.contains(document.activeElement)) phone.remove();
+    }, 2500); // Match the app's fallback reveal if its editor chunk fails to load.
+  }
+  phone?.addEventListener('click', (ev) => {
+    const action = (ev.target as Element).closest<HTMLElement>('[data-phone-action]')?.dataset.phoneAction;
+    if (!action) return;
+    if (action === 'theme') { setDark(!isDark()); return; }
+    phone.parentElement!.dataset.pending = action;
+    window.dispatchEvent(new Event('mdprev:home-type'));
+  });
   syncThemeTitle();
   new MutationObserver(syncThemeTitle).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-theme-source'] });
   // "Skip to editor": đưa focus vào ô soạn; ở trang chủ khi editor chưa nạp thì bấm "Start writing" của thẻ chào trong khung tĩnh (HomeStudio nạp editor và focus ô soạn)

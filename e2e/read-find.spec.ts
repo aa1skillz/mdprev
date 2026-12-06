@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { fileMenu, viewTab } from './helpers';
+import { phoneFind, viewTab } from './helpers';
 
 /**
  * Mục #9: Find ở chế độ chỉ-đọc (islands/ReadFind.tsx, nạp lười). Trước đây ⌘/Ctrl+F ở Read bị chặn mà không hiện gì (cả Find của trình duyệt), ở Zen Read hộp Find
@@ -218,11 +218,10 @@ test.describe('Esc khi focus ở bản xem', () => {
 });
 
 test.describe('Find ở Read trên điện thoại', () => {
-  test('390px: menu File có Find ở Read; hộp Find nằm gọn trong màn hình', async ({ page }) => {
+  test('390px: nút Find ở header Read mở hộp Find trong màn hình', async ({ page }) => {
     await open(page, DOC, 390, 740);
     await page.getByRole('group', { name: 'Markdown keys' }).getByRole('button', { name: 'Read', exact: true }).click();
-    await fileMenu(page).click();
-    await page.getByRole('button', { name: 'Find', exact: true }).click();
+    await phoneFind(page).click();
     const box = page.getByRole('search', { name: 'Find and replace' });
     await expect(box).toBeVisible();
     await expect(fin(page)).toBeFocused();

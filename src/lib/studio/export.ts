@@ -1,6 +1,7 @@
 /** Xuất tài liệu: HTML thân bài sạch, file .html đứng riêng, tên file. */
 
 export const VARS = [
+  'sheet-radius',
   'bg', 'ink', 'body', 'sub', 'dim', 'line', 'line2', 'hover',
   'accent', 'link', 'link-h', 'warn', 'err', 'ok', // màu tài liệu theo theme hiện tại
   'code-bg', 'code-fg', 'code-line', 'code-label', 'code-btn', 'code-hover',

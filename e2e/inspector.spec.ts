@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { inspectorTab, inspectorToggle, ready, viewTab } from './helpers';
+import { fileMenu, phoneFileAction, inspectorTab, inspectorToggle, ready, viewTab } from './helpers';
 
 /** Giai đoạn 4 Quiet Pro: panel Inspector bên phải của editor. */
 const DOC = '# A\n\nintro\n\n## B\n\ntext\n\n#### C\n\nlast\n';
@@ -138,7 +138,8 @@ test.describe('khung inspector', () => {
       await ctx.addInitScript(() => { try { localStorage.setItem('mdprev-insp', '1'); } catch { /* bỏ qua */ } });
       const page = await ctx.newPage();
       await open(page, w, 844);
-      await expect(w <= 640 ? page.locator('.pv-outline-go') : inspectorToggle(page)).toBeVisible();
+      if (w <= 640) await expect(page.getByRole('button', { name: 'Close Inspector' })).toBeVisible();
+      else await expect(inspectorToggle(page)).toBeVisible();
       await expect(panel(page)).toBeVisible();
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
       await ctx.close();
@@ -321,9 +322,9 @@ test.describe('review cuối: Zen và màn hẹp', () => {
   test('390px: Inspector phủ ô soạn, Close trả focus, History vẫn mở', async ({ page }) => {
     test.slow(); // lúc cả bộ chạy song song, trang đôi khi nạp chậm (khi chạy riêng đạt ổn định)
     await open(page, 390, 800);
-    const outline = page.getByRole('button', { name: 'Outline', exact: true });
+    const outline = fileMenu(page);
     await expect(panel(page)).toBeHidden();
-    await outline.click();
+    await phoneFileAction(page, 'Outline');
     await expect(panel(page)).toBeVisible();
     await expect.poll(async () => (await panel(page).boundingBox())?.width ?? 0).toBeGreaterThan(380); // phủ hết bề ngang, không phải panel bên (poll: khung giữ chỗ được thay bằng panel thật)
     await inspectorTab(page, 'Outline').click();
@@ -336,7 +337,7 @@ test.describe('review cuối: Zen và màn hẹp', () => {
     await page.locator('.ed-ta').blur(); // bàn phím ảo hạ xuống thì hàng phím Markdown không còn phủ thanh trạng thái
     await expect(page.locator('.pv-keys')).toBeHidden();
     expect(await page.locator('.ed-ta').evaluate((node, previous) => node === previous, sameEditor)).toBe(true);
-    await outline.click();
+    await phoneFileAction(page, 'Outline');
     await inspectorTab(page, 'History').click();
     await expect(panel(page)).toBeVisible();
     await expect(inspectorTab(page, 'History')).toHaveAttribute('aria-selected', 'true');

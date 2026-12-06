@@ -38,7 +38,7 @@ export function useWelcomeCard({ src, zen, ta, loadSample, openFile, capturePast
     if (!welcomeUp) return;
     const onKey = (ev: KeyboardEvent) => {
       if (ev.defaultPrevented || ev.isComposing || ev.ctrlKey || ev.metaKey || ev.altKey) return;
-      if (document.querySelector('[role="dialog"], [role="alertdialog"], .pal')) return; // hộp thoại / palette đang mở: phím là của chúng
+      if (document.querySelector('dialog[open], [role="dialog"], [role="alertdialog"], .pal')) return; // hộp thoại / palette đang mở: phím là của chúng
       if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); dismissWelcome(); ta.current?.focus(); return; }
       if (ev.key.length !== 1 || ev.key === '/' || ev.key === '?') return; // Tab, Enter, phím mũi tên, "/" (palette) và "?" (trợ giúp) không tắt thẻ
       const t = ev.target as HTMLElement | null;

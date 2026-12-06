@@ -8,6 +8,7 @@ export function useAppBarSlots(root: RefObject<HTMLDivElement | null>) {
   const slotsNow = () => {
     const phone = matchMedia('(max-width: 640px)').matches;
     return {
+      narrow: phone,
       aa: matchMedia('(min-width: 900px)').matches ? document.getElementById('appbar-slot-aa') : null,
       ex: phone ? null : document.getElementById('appbar-slot-export'),
       phone: phone ? document.getElementById('appbar-slot-phone') : null,

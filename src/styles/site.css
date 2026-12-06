@@ -41,6 +41,11 @@ html[data-focus] .about { visibility: hidden; }
 }
 /* Khi editor đang chạy trên điện thoại, các nút của nó cần trọn chiều rộng header. */
 @media screen and (max-width: 640px) {
+  /* Chrome ngoài vùng cuộn không chuyển cử chỉ dọc sang document. */
+  .pv-compact:not([data-phone-static]),
+  .home-tool :is(.pv-section-nav, .pv-phone-edit-status, .pv-keys) { touch-action: pan-x pinch-zoom; }
+  .pv-compact:not([data-phone-static]),
+  .home-tool :is(.pv-section-nav, .pv-phone-edit-status) { overflow: hidden; overscroll-behavior-y: contain; }
   .home-tool .pv:not([data-zen], [data-mobile]) { height: max(480px, calc(100dvh - 48px)); }
   html[data-studio='ready']:not([data-focus], [data-kb], :has(.pv-compact)) .about-mobile {
     display: inline-flex; align-items: center; min-height: 44px; margin-inline: 18px; color: var(--accent);

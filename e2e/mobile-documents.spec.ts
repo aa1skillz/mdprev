@@ -5,7 +5,7 @@ import { viewTab } from './helpers';
 test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
 
 const editor = (page: Page) => page.locator('.ed-ta');
-const opener = (page: Page) => page.getByRole('button', { name: /, Documents$/ });
+const opener = (page: Page) => page.locator('.pv-compact:not([data-phone-static])').getByRole('button', { name: /^Documents,/ });
 const sheet = (page: Page) => page.getByRole('dialog', { name: 'Documents' });
 const row = (page: Page, name: string) => sheet(page).getByRole('listitem').filter({ has: page.getByText(name, { exact: true }) });
 const open = async (page: Page) => {
@@ -42,7 +42,7 @@ test('Documents locks the home page scroll and keeps its own list scrollable', a
   expect(await page.evaluate(() => window.scrollY)).toBe(before);
   const list = sheet(page).locator('.mds-body');
   await expect(list).toHaveCSS('overflow-y', 'auto');
-  await list.getByRole('heading', { name: 'Tools' }).scrollIntoViewIfNeeded();
+  await list.locator('summary').filter({ hasText: /^More$/ }).scrollIntoViewIfNeeded();
   await expect.poll(() => list.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
   await sheet(page).getByRole('button', { name: 'Back to document' }).tap();
   await expect(sheet(page)).toBeHidden();
@@ -82,7 +82,8 @@ test('filter, distinguish matching filenames, rename, duplicate, close, undo and
   const openDocs = sheet(page).getByRole('heading', { name: 'Open documents' }).locator('..');
   await expect(openDocs.getByText('README.md', { exact: true })).toHaveCount(2);
   await expect(openDocs.getByText(/Setup guide · Edited/)).toBeVisible();
-  await expect(openDocs.getByText(/Current · Meeting notes · Edited/)).toBeVisible();
+  await expect(openDocs.getByText(/Meeting notes · Edited/)).toBeVisible();
+  await expect(openDocs.locator('[aria-current=true] .mds-current')).toHaveText('Current');
   await filter.fill('setup');
   await expect(openDocs.getByText('README.md', { exact: true })).toHaveCount(1);
   await openDocs.getByRole('button', { name: 'Actions for README.md' }).click();
@@ -224,12 +225,15 @@ test('workspace read-only allows Files and blocks New until Take over', async ({
   await expect(second.getByRole('textbox', { name: /New file path|Path/i })).toBeVisible();
 });
 
-test('header 360px rút gọn tên dài và giữ đuôi tệp', async ({ page }) => {
+test('File ở 360px rút gọn tên dài và giữ đuôi tệp', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 740 });
   await page.goto('/app/');
-  const name = 'longer-notes-for-better-meetings.md';
+  const name = 'longer-notes-for-better-meetings-and-follow-up-actions.md';
   await putFile(page, name, '# Draft\n');
-  const title = page.getByRole('button', { name: `${name}, Documents`, exact: true }).locator('strong');
+  await expect(opener(page)).toHaveAccessibleName(`Documents, ${name}, saved`);
+  await page.getByRole('button', { name: 'File and view', exact: true }).click();
+  const title = page.getByRole('dialog', { name: 'File', exact: true }).locator('.pv-phone-filename');
+  await expect(title).toHaveText(name);
   await expect(title).toBeVisible();
   expect(await title.evaluate((el) => {
     const stem = el.querySelector('span')!;
@@ -356,7 +360,7 @@ for (const storage of ['metadata', 'IndexedDB']) {
     await seedTabs(page, { a: '# Alpha', b: '# Bravo' });
     await page.goto('/app/');
     await expect(editor(page)).toBeEditable();
-    const status = page.locator('.pv-compact-title small');
+    const status = page.locator('.pv-documents-go');
     await expectStatus(page, 'In this browser only');
     await page.evaluate((storage) => {
       let blocked = true;
@@ -385,7 +389,8 @@ for (const storage of ['metadata', 'IndexedDB']) {
     expect(readFileSync((await download.path())!, 'utf8')).toBe('# Edited Alpha');
     await expect.poll(() => page.evaluate(() => localStorage.getItem('mdprev-md'))).toBe('# Edited Alpha');
     await page.locator('.pv-keys-done').click();
-    await expect(status).toHaveText('Not saved');
+    await expect(status).toHaveAccessibleName(/, not saved$/);
+    await expect(status.locator('.pv-save-dot')).toHaveAttribute('data-unsaved', '');
     if (storage === 'metadata') await page.evaluate(() => window.dispatchEvent(new Event('allow-tab-save')));
     await open(page);
     await row(page, 'b.md').getByRole('button', { name: /^b.md / }).click();
@@ -395,7 +400,8 @@ for (const storage of ['metadata', 'IndexedDB']) {
       await page.locator('.pv-keys-done').click();
       await open(page);
       await row(page, 'a.md').getByRole('button', { name: /^a.md / }).click();
-      await expect(status).toHaveText('Not saved');
+      await expect(status).toHaveAttribute('aria-label', /, not saved$/);
+      await expect(status.locator('.pv-save-dot')).toHaveAttribute('data-unsaved', '');
       await expect(editor(page)).toHaveValue('# Edited Alpha');
       await page.evaluate(() => window.dispatchEvent(new Event('allow-tab-save')));
       await page.locator('.pv-keys-done').click();

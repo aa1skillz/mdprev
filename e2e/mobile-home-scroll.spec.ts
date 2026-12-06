@@ -1,12 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
-import { enterZen, fileMenu, phoneInspectorClose, viewTab } from './helpers';
+import { enterZen, phoneFileAction, phoneFind, phoneSectionOutline, fileMenu, phoneFile, phoneInspectorClose, viewTab } from './helpers';
 
 const draft = '# Reader\n\n' + 'A line in the field notebook.\n\n'.repeat(120);
-
-async function openFromFile(page: Page, name: string) {
-  await fileMenu(page).tap();
-  await page.getByRole('dialog', { name: 'File', exact: true }).getByRole('button', { name, exact: true }).tap();
-}
 
 const scrollY = (page: Page) => page.evaluate(() => window.scrollY);
 const about = (page: Page) => page.locator('#about');
@@ -40,7 +35,8 @@ for (const [width, height] of [[390, 844], [360, 740]] as const) test.describe(`
 
   test('Present → Esc keeps the home document stationary', async ({ page, browserName }) => {
     const before = await scrollY(page);
-    await openFromFile(page, 'Present');
+    await fileMenu(page).tap();
+    await page.getByRole('button', { name: 'Present', exact: true }).tap();
     const slides = page.locator('.sl');
     await expect(slides).toBeFocused();
     await expect(page.locator('dialog.sl-modal:modal')).toHaveCount(1);
@@ -81,7 +77,7 @@ for (const [width, height] of [[390, 844], [360, 740]] as const) test.describe(`
   test('Inspector contains scrolling and restores the home view', async ({ page }) => {
     await viewTab(page, 'Read').tap();
     const before = await scrollY(page);
-    const opener = page.getByRole('button', { name: 'Outline', exact: true });
+    const opener = phoneSectionOutline(page);
     await opener.tap();
     const sheet = page.getByRole('dialog', { name: 'Inspector' });
     await expect(sheet).toBeVisible();
@@ -103,8 +99,8 @@ for (const [width, height] of [[390, 844], [360, 740]] as const) test.describe(`
   test('Inspector backdrop dismisses the sheet and History has 44px actions', async ({ page }) => {
     await page.locator('.ed-ta').fill(draft + '\nA change');
     await page.getByRole('button', { name: 'Done editing' }).tap();
-    const opener = page.getByRole('button', { name: 'Outline', exact: true });
-    await opener.tap();
+    const opener = fileMenu(page);
+    await phoneFileAction(page, 'Outline', { touch: true });
     const sheet = page.getByRole('dialog', { name: 'Inspector' });
     await sheet.getByRole('tab', { name: 'History', exact: true }).tap();
     const history = sheet.getByRole('region', { name: 'Changes and history' });
@@ -124,7 +120,7 @@ for (const [width, height] of [[390, 844], [360, 740]] as const) test.describe(`
   for (const reading of [false, true]) test(`Find in ${reading ? 'Read' : 'Edit'} keeps About below the viewport`, async ({ page, browserName }) => {
     if (reading) await viewTab(page, 'Read').tap();
     const before = await scrollY(page);
-    await openFromFile(page, 'Find');
+    await phoneFind(page).tap();
     const input = page.getByRole('textbox', { name: 'Find', exact: true });
     await expect(input).toBeFocused();
     await expect(page.locator('html')).toHaveCSS('overflow-y', 'visible');
@@ -150,7 +146,7 @@ for (const [width, height] of [[390, 844], [360, 740]] as const) test.describe(`
     expect(await scrollY(page)).toBe(before);
     await page.keyboard.press('Escape');
     await expect(input).toBeHidden();
-    await expect(fileMenu(page)).toBeFocused();
+    await expect(phoneFind(page)).toBeFocused();
     await expect(page.locator('html')).toHaveCSS('overflow-y', 'visible');
     await expectHomePosition(page, before);
   });
@@ -200,7 +196,7 @@ for (const [width, height] of [[390, 844], [360, 740]] as const) test.describe(`
     await editor.fill(draft + '\nUnsaved');
     await expect(page.getByRole('alert').filter({ hasText: 'Not saved' })).toBeVisible();
     await page.getByRole('button', { name: 'Done editing' }).tap();
-    await openFromFile(page, 'Find');
+    await phoneFind(page).tap();
     await page.getByRole('textbox', { name: 'Find', exact: true }).fill('Reader');
     await expect(page.locator('.pv-fcount')).toHaveText('1/1');
     await page.getByRole('button', { name: /Next match/ }).tap();
@@ -212,11 +208,11 @@ for (const [width, height] of [[390, 844], [360, 740]] as const) test.describe(`
 
   test('Read Find releases the document before About and stays closed after Back', async ({ page }) => {
     await viewTab(page, 'Read').tap();
-    await openFromFile(page, 'Find');
+    await phoneFind(page).tap();
     const input = page.getByRole('textbox', { name: 'Find', exact: true });
     await expect(input).toBeFocused();
     await fileMenu(page).tap();
-    await page.getByRole('link', { name: /About.*mdprev/ }).tap();
+    await phoneFile(page).getByRole('link', { name: 'About', exact: true }).tap();
     await expect(page).toHaveURL(/#about$/);
     await expect(input).toHaveCount(0);
     await expect(page.locator('.pv-out')).not.toBeFocused();

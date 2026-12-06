@@ -47,7 +47,7 @@ export default function HomeStudio() {
     // Script inline của trang chủ đã bắt phím trước khi island hydrate.
     const typed = () => { void load(); };
     window.addEventListener('mdprev:home-type', typed);
-    if (w.__mdKey || w.__mdAct) typed();
+    if (w.__mdKey || w.__mdAct || document.querySelector('#appbar-slot-phone[data-pending]')) typed();
     // chạm vào đâu trong khung cũng nạp editor; nút của thẻ là nút thật nên bàn phím (Tab tới, Enter) cũng dùng được
     facade.addEventListener('pointerdown', go);
     facade.addEventListener('focusin', warm);

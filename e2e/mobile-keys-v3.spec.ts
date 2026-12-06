@@ -77,6 +77,30 @@ async function mockViewportHeight(page: Page, height: number) {
   }, height);
 }
 
+test('tab Markdown có vạch thẳng, icon Quote riêng và scrim phủ hàng phím', async ({ page }) => {
+  await open(page, 'one two');
+  await key(page, 'More formatting').click();
+  const menu = sheet(page);
+  const markdown = menu.getByRole('tab', { name: 'Markdown' });
+  await markdown.click();
+  await expect(markdown).toHaveAttribute('aria-selected', 'true');
+  await expect(markdown).toHaveCSS('border-radius', '0px');
+  await expect(markdown).toHaveCSS('border-width', '0px');
+  await expect(markdown).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  await expect(markdown).toHaveCSS('box-shadow', /0px -2px 0px 0px inset/);
+  await expect(menu.getByRole('tab', { name: 'Text' })).toHaveCSS('box-shadow', 'none');
+  expect((await markdown.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+
+  const iconPath = (name: string) => menu.getByRole('button', { name, exact: true }).locator('svg path').first();
+  await expect(iconPath('Quote')).toHaveAttribute('d', /.+/);
+  expect(await iconPath('Quote').getAttribute('d')).not.toBe(await iconPath('List').getAttribute('d'));
+
+  expect(await key(page, 'Previous character').evaluate(el => {
+    const { x, y, width, height } = el.getBoundingClientRect();
+    return document.elementFromPoint(x + width / 2, y + height / 2)?.matches('.pv-scrim[data-keys]');
+  })).toBe(true);
+});
+
 test('sheet 215px, viewport thấp ghim tab và chỉ cuộn lưới lệnh', async ({ page }) => {
   await open(page, 'one two');
   await key(page, 'More formatting').click();
@@ -309,7 +333,7 @@ for (const changed of ['tab', 'range', 'composition'] as const) {
       await page.getByLabel('Choose a Markdown file').setInputFiles({
         name: 'next.md', mimeType: 'text/markdown', buffer: Buffer.from('one two three'),
       });
-      await expect(page.locator('.pv-compact-title strong')).toHaveText('next.md');
+      await expect(page.locator('.pv-documents-go')).toHaveAccessibleName(/^Documents, next\.md,/);
     } else if (changed === 'range') await select(page, 8, 13);
     else {
       await editor(page).dispatchEvent('compositionstart');

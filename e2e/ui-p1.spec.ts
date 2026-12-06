@@ -1,7 +1,7 @@
 import { enterZen } from './helpers';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
-import { fileMenu, inspectorToggle, ready, viewTab } from './helpers';
+import { fileMenu, openView, phoneFile, inspectorToggle, ready, phoneFileAction, viewTab } from './helpers';
 
 const DOC = '# One\n\nBody\n\n---\n\n## Two\n\nText';
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
@@ -92,14 +92,15 @@ test.describe('touch sheets', () => {
   test('File and View options keep focus through sheet changes and restore the File trigger', async ({ page }) => {
     await openDoc(page);
     await fileMenu(page).click();
-    const file = page.locator('.pv-menu-file');
+    const file = phoneFile(page);
+    await expect(file).toBeVisible();
     await pressInside(page, file, 'Tab');
     await pressInside(page, file, 'Shift+Tab');
     await pressInside(page, file, 'Shift+Tab');
-    await file.getByRole('button', { name: 'View options' }).click();
-    const view = page.locator('.pv-menu-view');
-    await pressInside(page, view, 'Shift+Tab');
-    await pressInside(page, view, 'Tab');
+    await openView(page);
+    const view = file.getByRole('tabpanel', { name: 'View' });
+    await pressInside(page, file, 'Shift+Tab');
+    await pressInside(page, file, 'Tab');
     await page.keyboard.press('Escape');
     await expect(view).toBeHidden();
     await expect(fileMenu(page)).toBeFocused();
@@ -107,7 +108,7 @@ test.describe('touch sheets', () => {
 
   test('Documents traps reverse Tab and closes back to its trigger', async ({ page }) => {
     await openDoc(page);
-    const trigger = page.getByRole('button', { name: /, Documents$/ });
+    const trigger = page.getByRole('button', { name: /^Documents,/ });
     await trigger.click();
     const sheet = page.getByRole('dialog', { name: 'Documents' });
     await expect(sheet.getByRole('button', { name: 'Back to document' })).toBeFocused();
@@ -117,7 +118,7 @@ test.describe('touch sheets', () => {
     await page.keyboard.press('Escape');
     await expect(sheet).toBeHidden();
     await expect(trigger).toBeFocused();
-    await page.getByRole('button', { name: 'Outline', exact: true }).click();
+    await phoneFileAction(page, 'Outline');
     const inspector = page.getByRole('dialog', { name: 'Inspector' });
     await expect(inspector).toBeVisible();
     await page.keyboard.press('Escape');
@@ -143,7 +144,7 @@ test.describe('touch sheets', () => {
     const phone = (page.viewportSize()?.width ?? 900) <= 640;
     if (phone) {
       await editor(page).blur();
-      await page.getByRole('button', { name: 'Outline', exact: true }).click();
+      await phoneFileAction(page, 'Outline');
     } else await inspectorToggle(page).click();
     const outline = page.getByRole(phone ? 'dialog' : 'complementary', { name: 'Inspector' }).getByRole('button', { name: /Two/ });
     await outline.focus();
