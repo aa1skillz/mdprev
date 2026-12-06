@@ -495,9 +495,8 @@ test('Present leads the File grid and closes back to File at 360×640', async ({
   await expect(present.locator('svg')).toBeVisible();
   const tile = (await present.boundingBox())!;
   const next = (await grid.getByRole('button', { name: 'Documents' }).boundingBox())!;
-  expect(tile.height).toBeGreaterThanOrEqual(56);
-  expect(tile.width).toBeGreaterThan(2 * next.width);
-  expect(tile.y + tile.height).toBeLessThanOrEqual(next.y);
+  expect(Math.abs(tile.width - next.width)).toBeLessThanOrEqual(2); // một ô icon như các ô khác, không phải dải
+  expect(Math.abs(tile.y - next.y)).toBeLessThanOrEqual(2);
   const slides = page.getByRole('dialog', { name: 'Slides', exact: true });
   await present.tap();
   await expect(slides).toBeVisible();
@@ -514,39 +513,13 @@ test('Present leads the File grid and closes back to File at 360×640', async ({
   await expect(opener).toBeFocused();
 });
 
-for (const width of [360, 390]) test('header offers Present only for a deck and preserves icon positions at ' + width + 'px', async ({ page }) => {
+for (const width of [360, 390]) test('header never shows a Present chip, even for a deck, at ' + width + 'px', async ({ page }) => {
   await page.setViewportSize({ width, height: 740 });
-  await page.addInitScript(() => localStorage.setItem('mdprev-md', '# Notes\n\nOne paragraph.'));
+  await page.addInitScript(() => localStorage.setItem('mdprev-md', ['# Opening\n\nFirst point.', '## Body\n\nSecond point.', '## End\n\nThird point.'].join('\n\n---\n\n')));
   await page.goto('/app/');
   await ready(page);
   const header = page.locator('.pv-compact');
-  const present = header.getByRole('button', { name: 'Present', exact: true });
-  const icons = header.locator('[data-phone-action]:not([data-phone-action="documents"])');
-  const editor = page.locator('.ed-ta');
-  await expect(editor).toHaveValue('# Notes\n\nOne paragraph.');
   await expect(page.locator('.pv-modetag')).toHaveText('READY');
-  await expect(present).toHaveCount(0);
-  await expect(icons).toHaveCount(5);
-  const positions = () => icons.evaluateAll((buttons) => buttons.map((button) => button.getBoundingClientRect().x));
-  const before = await positions();
-  await editor.fill(['# Opening\n\nFirst point.', '## Body\n\nSecond point.', '## End\n\nThird point.'].join('\n\n---\n\n'));
-  await page.getByRole('button', { name: 'Done editing' }).tap();
-  await expect(present).toBeVisible();
-  await expect(icons).toHaveCount(5);
-  expect(await positions()).toEqual(before);
-  const chip = (await present.boundingBox())!;
-  const logo = (await header.getByRole('button', { name: /^Documents,/ }).boundingBox())!;
-  expect(chip.x).toBeGreaterThanOrEqual(logo.x + logo.width);
-  expect(chip.x + chip.width).toBeLessThanOrEqual(before[0]!);
-  expect(chip.height).toBeGreaterThanOrEqual(44);
-  await present.tap();
-  const slides = page.getByRole('dialog', { name: 'Slides', exact: true });
-  await expect(slides).toBeVisible();
-  await page.keyboard.press('Escape');
-  await expect(slides).toBeHidden();
-  await expect(present).toBeFocused();
-  await editor.fill('# Ordinary again\n\nOne paragraph.');
-  await page.getByRole('button', { name: 'Done editing' }).tap();
-  await expect(header).toBeVisible();
-  await expect(header.locator('.pv-phone-present')).toHaveCount(0);
+  await expect(header.getByRole('button', { name: 'Present', exact: true })).toHaveCount(0);
+  await expect(header.locator('[data-phone-action]:not([data-phone-action="documents"])')).toHaveCount(5);
 });

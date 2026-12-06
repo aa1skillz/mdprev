@@ -591,7 +591,7 @@ export default function MarkdownStudio() {
   const skillMode = ws !== null && ws.origin.kind === 'skill-copy'; // vault (mục 2) dùng Inspector của tài liệu; đang sửa một bản sao skill: Inspector có tab Overview · Findings · Outline
   const inspOpen = skillMode ? inspOpenSkill : inspOpenDoc;
   const inspTab = skillMode ? inspTabSkill : inspTabDoc;
-  const { html, domHtml, heads, deck, outlineHeads, fm, busy, pvStale, setPvStale, openDetails, fullHtml, commitDom, setExtBlocked, allowImages, blockedN } = usePreviewRender({
+  const { html, domHtml, heads, outlineHeads, fm, busy, pvStale, setPvStale, openDetails, fullHtml, commitDom, setExtBlocked, allowImages, blockedN } = usePreviewRender({
     src, documentVersion, base, baseRef, vault: vctx, out, doc, canWrite, needsDom: view !== 'src' || zen || (inspOpen && inspTab === 'notes'), readDark, paperKey: dtx?.t.paper ?? '', onHome, onRemove: undo.domRemoved,
     saveDraft: () => {
       const writing = !wsOnRef.current && !wsBusyRef.current && canWrite.current; // chưa giữ khoá / chỉ đọc: không ghi nên không báo "Saved"
@@ -676,9 +676,9 @@ export default function MarkdownStudio() {
   useEffect(() => {
     if (sectionNav && !SectionNav) void import('./SectionNav').then((m) => setSectionNav(() => m.default), () => {});
   }, [sectionNav, SectionNav]);
-  const renderSectionNav = (openOutline: (opener: HTMLElement) => void, onStep?: () => void) =>
+  const renderSectionNav = (openOutline: (opener: HTMLElement) => void, onStep?: () => void, label?: string) =>
     sectionNav && SectionNav && <SectionNav key={documentVersion.current} out={out} doc={doc}
-      mode={navMode} heads={heads} name={fileName} onActive={setActive} jump={rd.jump} openOutline={openOutline} onStep={onStep} />;
+      mode={navMode} heads={heads} name={fileName} onActive={setActive} jump={rd.jump} openOutline={openOutline} onStep={onStep} label={label} />;
   const phoneOutput = slots.phone && menu === 'output';
   // inspector hiển thị ở mọi độ rộng (từ 900px là panel bên phải, dưới đó là một pane thay Edit/Read) và vắng trong Zen
   const inspAvail = !zen;
@@ -1324,10 +1324,10 @@ export default function MarkdownStudio() {
       window.removeEventListener('resize', resize);
       cancelAnimationFrame(frame);
       restore();
-      // Sau khi rời fixed layout, Chromium có thể áp lại scroll anchor ở khung kế.
-      requestAnimationFrame(() => requestAnimationFrame(() => {
+      // Chờ lượt trả focus vào editor và layout của hàng phím trước khi khôi phục lần cuối.
+      setTimeout(() => requestAnimationFrame(() => requestAnimationFrame(() => {
         if (!document.documentElement.hasAttribute('data-focus')) restore();
-      }));
+      })), 0);
     };
   }, [zen]);
   // giữ chỗ khi chuyển Write ↔ Read, nhớ vị trí đọc theo tab, tiến độ ở Read (useReadingPlace.ts; đặt TRƯỚC effect của zen: nó đặt lại con trỏ/savedSel mà effect đó dùng)
@@ -2616,7 +2616,7 @@ export default function MarkdownStudio() {
       {fileSlot && (!slots.phone || menu === 'open') && createPortal(filesEl, fileSlot)}
       {mobileHeader && createPortal(<PhoneHeader name={fileName} sample={src === SAMPLE} saved={phoneSaved}
         editAction={welcomeUp || view === 'pv'} dark={phoneDark}
-        onDocuments={openDocuments} onFind={openFind} onTheme={() => setDark(!isDark())} onZen={toggleZen} onPresent={deck ? (opener) => present(false, opener) : undefined}
+        onDocuments={openDocuments} onFind={openFind} onTheme={() => setDark(!isDark())} onZen={toggleZen}
         onMode={() => {
           if (welcomeUp) { dismissWelcome(); chooseView('src'); ta.current?.focus(); }
           else chooseView(view === 'pv' ? 'src' : 'pv');

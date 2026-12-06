@@ -65,7 +65,7 @@ test('Zen Read wraps highlighted code and keeps the settings button in the dock'
   const settings = page.getByRole('button', { name: 'Zen settings', exact: true });
   await expect(settings).toHaveCount(1);
   await expect(dock.getByRole('button', { name: 'Zen settings', exact: true })).toBeVisible();
-  await expect(dock).toContainText(/\d+% · \d+ min left/);
+  await expect(dock.locator('.pv-section-current')).toHaveText(/^\d+%$/);
   await expect(dock.getByRole('button', { name: 'Read', exact: true })).toHaveAttribute('aria-pressed', 'true');
   const dockBox = (await dock.boundingBox())!;
   const settingsBox = (await settings.boundingBox())!;
@@ -80,27 +80,43 @@ test('Zen Read wraps highlighted code and keeps the settings button in the dock'
   await expect(copy).toHaveAttribute('data-done');
 });
 
-test('navigator jumps, stays above the dock and yields to Find and Outline', async ({ page }) => {
+test('navigator jumps, lives inside the dock and yields to Find and Outline at 320px', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 740 });
   await openZenRead(page);
   const nav = page.getByRole('navigation', { name: 'Section navigation' });
   const current = nav.locator('.pv-section-current');
   const next = nav.getByRole('button', { name: 'Next section' });
   const dock = page.locator('.zc-top .zc-split');
-  await expect(current).toHaveText('The agent loop');
+  await expect(current).toHaveText(/^\d+%$/);
+  const exit = dock.getByRole('button', { name: 'Exit Zen', exact: true });
+  const exitBox = (await exit.boundingBox())!;
+  const dockBounds = (await dock.boundingBox())!;
+  expect(exitBox.width).toBe(36);
+  expect(dockBounds.x).toBeGreaterThanOrEqual(0);
+  expect(dockBounds.x + dockBounds.width).toBeLessThanOrEqual(320);
+  expect(exitBox.y).toBeGreaterThanOrEqual(dockBounds.y);
+  expect(exitBox.y + exitBox.height).toBeLessThanOrEqual(dockBounds.y + dockBounds.height);
+  expect(exitBox.x).toBeGreaterThanOrEqual(dockBounds.x);
+  expect(exitBox.x + exitBox.width).toBeLessThanOrEqual((await nav.boundingBox())!.x);
+  await expect(current).toHaveAttribute('aria-label', 'Open Outline: The agent loop');
   await next.tap();
-  await expect(current).toHaveText('Handling the response');
+  await expect(current).toHaveAttribute('aria-label', 'Open Outline: Handling the response');
   const heading = page.locator('#handling-the-response');
   const preview = page.locator('.pv-out');
   await expect.poll(async () => (await heading.boundingBox())!.y - (await preview.boundingBox())!.y).toBeCloseTo(24, 0);
   const navBox = (await nav.boundingBox())!;
   const dockBox = (await dock.boundingBox())!;
-  expect(dockBox.y - navBox.y - navBox.height).toBeCloseTo(8, 0);
+  // một pill duy nhất: ‹ tiến độ › nằm trong dock, không còn thanh riêng xếp chồng
+  expect(navBox.y).toBeGreaterThanOrEqual(dockBox.y);
+  expect(navBox.y + navBox.height).toBeLessThanOrEqual(dockBox.y + dockBox.height + 1);
+  expect(navBox.x).toBeGreaterThanOrEqual(dockBox.x);
+  expect(navBox.x + navBox.width).toBeLessThanOrEqual(dockBox.x + dockBox.width);
   await capture(page, '02-dock-visible');
 
   await current.tap();
   const outline = page.getByRole('dialog', { name: 'Outline', exact: true });
   await expect(outline).toBeVisible();
-  await expect(nav).toBeHidden();
+  await expect(nav).toBeVisible(); // dock đứng yên, Outline mở phía trên
   await page.keyboard.press('Escape');
   await expect(outline).toBeHidden();
   await expect(nav).toBeVisible();
@@ -113,7 +129,7 @@ test('navigator jumps, stays above the dock and yields to Find and Outline', asy
   await expect(nav).toBeHidden();
   await page.evaluate(() => document.documentElement.removeAttribute('data-kb'));
   await expect(nav).toBeVisible();
-  await page.keyboard.press('Escape');
+  await exit.tap();
   await expect(page.locator('.pv')).not.toHaveAttribute('data-zen');
 });
 
@@ -156,7 +172,9 @@ test('navigator respects Hidden and its Outline fallback fits at 320px', async (
   await expect(nav).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Open outline', exact: true })).toBeVisible();
   const dock = page.locator('.zc-top .zc-split');
-  await expect(dock).toContainText(/\d+% · \d+ min left/);
+  const progress = dock.locator('.zc-phone-value');
+  await expect(progress).toBeVisible();
+  await expect(progress).toHaveText(/^\d+%$/);
   const dockBox = (await dock.boundingBox())!;
   expect(dockBox.x).toBeGreaterThanOrEqual(8);
   expect(dockBox.x + dockBox.width).toBeLessThanOrEqual(312);

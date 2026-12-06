@@ -1605,7 +1605,16 @@ body { padding-left: env(safe-area-inset-left, 0px); padding-right: env(safe-are
   .pv[data-zread] .zc-top .zc-phone-face, .pv[data-zread] .zc-top .zc-phone-read {
     display: inline-flex; padding-inline: 8px; font-size: var(--t-sm);
   }
-  .pv[data-zread] .zc-top .zc-phone-read { color: var(--ink); background: var(--hover); cursor: default; }
+  .pv[data-zread] .zc-top .zc-split :is(.zc-phone-face, .zc-phone-read) { height: 44px; min-width: 0; padding-inline: 12px; align-self: center; }
+  .pv[data-zread] .zc-top .zc-phone-face { color: var(--sub); background: var(--hover); border-radius: 18px 0 0 18px; }
+  .pv[data-zread] .zc-top .zc-phone-read { color: var(--bg); background: var(--ink); border-radius: 0 18px 18px 0; cursor: default; }
+  /* chữ dock: Be Vietnam Pro 12px/400 mảnh và rộng, nên tăng cỡ và độ đậm; Read đậm hơn để thấy đang chọn */
+  .pv[data-zread] .zc-top .zc-split :is(.zc-phone-face, .zc-phone-read, .pv-section-nav button) { font-size: var(--t-base); font-weight: 500; letter-spacing: 0; }
+  .pv[data-zread] .zc-top .zc-split button.zc-phone-read { font-weight: 650; box-shadow: inset 0 0 0 1px var(--ink); }
+  /* cảm ứng: :hover dính sau khi chạm, nên nền hover của dock chỉ áp khi có chuột */
+  @media (hover: none) { .pv[data-zread] .zc-top .zc-split button:not(.zc-phone-face):not(.zc-phone-read):hover { background: transparent; color: var(--sub); } }
+  /* Exit: đầu trái của dock (cùng tầm ngón cái, không đè chữ bài đọc) */
+  .pv[data-zread] .zc-top .zc-split .zc-x { order: -1; width: 44px; min-width: 44px; border-radius: 22px; background: transparent; opacity: 1; }
   .pv[data-zread] .zc-top[data-folded] { pointer-events: none; }
   .zc-top .zc-phone-hint {
     display: flex; align-items: center; gap: 4px; position: absolute; bottom: calc(100% + 8px);
@@ -1644,6 +1653,9 @@ body { padding-left: env(safe-area-inset-left, 0px); padding-right: env(safe-are
 @media screen and (max-width: 360px) {
   .pv[data-zread] .zc-top .zc-split { max-width: 100%; }
   .pv[data-zread] .zc-top .zc-split button { min-width: 44px; flex-shrink: 0; }
+  .pv[data-zread] .zc-top .zc-split :is(.zc-x, .zc-more, .pv-section-nav button) { min-width: 36px; width: 36px; }
+  .pv[data-zread] .zc-top .zc-split .pv-section-nav { grid-template-columns: 36px auto 36px; }
+  .pv[data-zread] .zc-top .zc-split :is(.zc-phone-face, .zc-phone-read) { padding-inline: 9px; }
   .pv[data-zread] .zc-top .zc-phone-value { min-width: 0; white-space: normal; line-height: 1.25; }
 }
 @media (max-width: 640px) { .appbar:has(.pv-files-btn) .appbar-brand { margin-right: 0; } } /* chừa chỗ cho nút Files và giữ tên mdprev */
@@ -1803,6 +1815,7 @@ button.pv-note-go:hover { background: var(--hover); }
     box-sizing: border-box; display: flex; align-items: center; height: 47px;
     padding-inline: var(--s4); background: var(--bg); color: var(--ink);
   }
+  @media (max-width: 344px) { .pv-compact { padding-inline: 2px; } } /* 320px: 6 nút 44px và chip Sample cùng một hàng */
   .pv-compact button {
     display: inline-flex; align-items: center; justify-content: center; flex: 0 0 44px;
     min-width: 44px; height: 44px; padding: 0; border: 0;
@@ -1819,11 +1832,6 @@ button.pv-note-go:hover { background: var(--hover); }
   .pv-compact-sample {
     flex: none; padding: 2px var(--s1); border-radius: var(--s1);
     background: var(--accent-bg); color: var(--accent); font-size: var(--t-xs); font-weight: 600;
-  }
-  .pv-compact .pv-phone-present {
-    flex: 0 0 auto; gap: 4px; padding-inline: 8px; border-radius: var(--s1);
-    color: var(--accent); background: var(--accent-bg); font-size: var(--t-xs); font-weight: 600;
-    border-block: 6px solid var(--bg);
   }
   .pv-compact .pv-mobile-mode { width: 44px; color: var(--accent); }
   .pv-phone-theme .ic-sun, html[data-theme='dark'] .pv-phone-theme .ic-moon { display: none; }
@@ -1985,19 +1993,16 @@ button.pv-note-go:hover { background: var(--hover); }
   }
   html[data-kb] .pv-section-nav, .pv-section-nav[hidden] { display: none; }
   .pv:not([data-zen]) .pv-section-nav[data-scrolling]:not(:has(:focus-visible)) { visibility: hidden; }
+  /* Zen Read: ‹ tiến độ › nằm TRONG dock (một pill), không còn pill riêng xếp chồng */
   .zc-top .pv-section-nav {
-    inset: auto auto calc(100% + 8px) 50%;
-    transform: translateX(-50%);
-    width: min(328px, calc(100vw - 32px));
-    box-sizing: border-box;
-    background: var(--surface);
+    position: static; inset: auto; transform: none; width: auto; max-width: none; margin: 0;
+    grid-template-columns: 40px auto 40px; border: 0; border-radius: 0; overflow: visible;
+    background: transparent; box-shadow: none; font-size: var(--t-sm);
   }
-  .zc-top:is([data-folded], :has(.zc-menu, .zc-cmenu)) .pv-section-nav,
+  .zc-top .pv-section-nav button { min-width: 40px; min-height: 44px; }
+  .zc-top .zc-split:has(.pv-section-nav:not([hidden])) .zc-phone-value { display: none; }
+  .zc-top[data-folded] .pv-section-nav,
   .zc-top:has(.pv-section-nav) .zc-split .zc-phone-outline { display: none; }
-  .zc-top:has(.pv-section-nav:not([hidden])) .zc-phone-hint { bottom: calc(100% + 64px); }
-  .pv[data-zen][data-zread]:has(.pv-section-nav) .pv-page {
-    padding-bottom: max(calc(128px + env(safe-area-inset-bottom)), calc(120px + var(--zc-inset, 0px)));
-  }
   .pv-section-nav button {
     display: flex;
     align-items: center;
@@ -2104,12 +2109,6 @@ button.pv-note-go:hover { background: var(--hover); }
     font-size: var(--t-sm); text-align: center; overflow-wrap: normal;
   }
   .pv-file-grid :is(button, a):active { background: var(--hover); }
-  .pv-file-grid .pv-file-present {
-    grid-column: 1 / -1; flex-direction: row; gap: var(--s2); min-height: 56px; margin-bottom: var(--s1);
-    border: 2px solid color-mix(in oklab, var(--accent) 20%, transparent);
-    color: var(--accent); background: var(--accent-bg); font-weight: 600;
-  }
-  .pv-file-grid .pv-file-present .ic { color: inherit; }
   .pv-file-grid .pv-file-clear button:enabled .ic { color: var(--err); }
   .pv-file-settings { padding: 6px var(--s1) var(--s2); }
   .pv-file-settings h3 { margin: var(--s3) 0 var(--s1); font-size: var(--t-base); color: var(--sub); }
@@ -2208,8 +2207,4 @@ button.pv-note-go:hover { background: var(--hover); }
 @media print { dialog.mds { display: none; } }
 
 @media screen and (max-width: 380px) {
-  .pv-phone-present span { display: none; }
-}
-@media screen and (max-width: 328px) {
-  .pv-compact:has(.pv-phone-present) { padding-inline: 6px; }
 }

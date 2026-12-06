@@ -60,5 +60,6 @@
 /* danh sách dài (từ 5 mục, không lồng nhau) chia hai cột để slide mở đầu kiểu "mục lục" vừa khung thay vì phải cuộn */
 .sv .md-doc.sl-doc > ul:has(> li:nth-child(5)):not(:has(ul, ol)), .sv .md-doc.sl-doc > ol:has(> li:nth-child(5)):not(:has(ul, ol)) { column-count: 2; column-gap: 1.5em; }
 .sv .md-doc.sl-doc > ul:has(> li:nth-child(5)) > li, .sv .md-doc.sl-doc > ol:has(> li:nth-child(5)) > li { break-inside: avoid; }
+.sv .sv-canvas[data-port] .md-doc.sl-doc > ul, .sv .sv-canvas[data-port] .md-doc.sl-doc > ol { column-count: 1; } /* khung dọc (điện thoại) quá hẹp cho hai cột */
 
 /* Slide dài hơn khung và phải cuộn: dấu nhắc nhỏ ở đáy (không nằm trong vùng cuộn, không chắn nội dung) */

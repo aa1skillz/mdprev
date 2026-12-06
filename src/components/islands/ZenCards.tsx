@@ -53,7 +53,7 @@ interface Props {
   onTool: (id: string) => void; onMenu: (open: boolean) => void;
   compositionTarget: () => HTMLTextAreaElement | null;
   onRead: (read: boolean) => void; onPrefs: (update: (p: ZPrefs) => ZPrefs) => void; onExit: () => void;
-  renderSectionNav: (openOutline: (opener: HTMLElement) => void, onStep: () => void) => ComponentChildren;
+  renderSectionNav: (openOutline: (opener: HTMLElement) => void, onStep: () => void, label?: string) => ComponentChildren;
   onTheme: () => void; onJump: (id: string) => void; onCopy: (kind: ZCopyKind) => void;
   /** Trình chiếu: từ đầu hoặc từ slide đang viết. */
   onPresent: (here: boolean) => void;
@@ -196,6 +196,7 @@ export default function ZenCards({ name, onHome, words, chars, selection, saved,
   const showGoal = prefs.goal > 0 && !reading; // Word goal chỉ có nghĩa ở mặt Write
   const reached = showGoal && !selection && words >= prefs.goal;
   const restRead = reading && !selection; // Zen Read nghỉ: chỉ "N% · X min left"; từ, ký tự, giờ lưu hiện khi rê/focus (bản pv-sr cho trình đọc màn hình)
+  const phoneProgress = progress === null ? '' : `${progress}%`;
   const mins = readingMinutes(st.words, restRead ? progress : null);
   const caption = selection ? 'selected text' : saved.ok ? (saved.t ? `Saved ${saved.t}` : '') : 'Not saved · storage is blocked, use Export';
 
@@ -304,9 +305,9 @@ export default function ZenCards({ name, onHome, words, chars, selection, saved,
           <button type="button" aria-label="Dismiss tip" title="Dismiss tip" onClick={dismissPhoneHint}><Icon n="x" s={20} /></button>
         </div>}
         <span class="zc-flash" role="status" aria-live="polite">{copied ? `Copied ${COPY_NAME[copied]}` : ''}</span>
-        {read && renderSectionNav(openPhoneOutline, rememberSectionJump)}
         <span class="zc zc-split" onMouseDown={keep}>
-          <span class="zc-phone-value">{read ? (progress === null ? null : `${progress}% · ${mins} min left`) : prefs.goal ? `${num(words)}/${num(prefs.goal)}` : null}</span>
+          {read && renderSectionNav(openPhoneOutline, rememberSectionJump, phoneProgress)}
+          <span class="zc-phone-value">{read ? phoneProgress : prefs.goal ? `${num(words)}/${num(prefs.goal)}` : null}</span>
           {phoneHeads.length > 0 && <button type="button" class="zc-phone-outline" aria-label="Open outline" title="Open outline"
             onClick={(ev) => openPhoneOutline(ev.currentTarget)}><Icon n="outline" s={20} /></button>}
           <button type="button" class="zc-phone-face" aria-label={read ? 'Write in Zen' : 'Read in Zen'} title={read ? 'Write in Zen' : 'Read in Zen'}

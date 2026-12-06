@@ -16,7 +16,6 @@ interface Props {
   onFind?: (button: HTMLButtonElement) => void;
   onTheme?: () => void;
   onZen?: () => void;
-  onPresent?: ((button: HTMLButtonElement) => void) | undefined;
 }
 
 export function PhoneHeader(p: Props) {
@@ -29,10 +28,7 @@ export function PhoneHeader(p: Props) {
       </svg>
       <i class="pv-save-dot" data-unsaved={p.saved ? undefined : ''} aria-hidden="true" />
     </button>
-    {p.sample ? <span class="pv-compact-sample">Sample</span> : p.onPresent &&
-      <button type="button" class="pv-phone-present" aria-label="Present" onClick={(ev) => p.onPresent?.(ev.currentTarget)}>
-        <Icon n="play" s={16} /><span>Present</span>
-      </button>}
+    {p.sample && <span class="pv-compact-sample">Sample</span>}
     <span role="group" aria-label="View mode">
       <button type="button" class="pv-mobile-mode" data-phone-action="mode" aria-label={p.editAction ? 'Edit' : 'Read'} onClick={p.onMode}>
         <Icon n={p.editAction ? 'pen' : 'book'} s={20} />

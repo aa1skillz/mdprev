@@ -118,6 +118,7 @@ export function SlideView({ html, doc, dt, fixed = false, landscape = false, rev
     const bw = b.clientWidth, bh = b.clientHeight;
     const port = !fixed && !landscape && bh > bw * 1.15;
     const sz = port ? PORT : LAND;
+    if (port) cv.dataset['port'] = '1'; else delete cv.dataset['port']; // trước fit: số cột ảnh hưởng chiều cao nội dung
     if (cv.style.width !== sz.w + 'px') { cv.style.width = sz.w + 'px'; cv.style.height = sz.h + 'px'; }
     const key = `${sz.w}|${html}|${doc ?? ''}|${dt?.doc.fontFamily ?? ''}`;
     if (force || fittedFor.current !== key) { fit(sz.w, sz.h); fittedFor.current = key; }

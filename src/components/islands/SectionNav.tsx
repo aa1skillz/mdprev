@@ -17,6 +17,8 @@ interface Props {
   jump: (el: HTMLElement) => void;
   onStep?: (() => void) | undefined;
   openOutline: (opener: HTMLElement) => void;
+  /** Chữ giữa thay cho tên section (dock Zen Read: tiến độ). Bấm vẫn mở Outline. */
+  label?: string | undefined;
 }
 
 interface Section extends Row {
@@ -24,7 +26,7 @@ interface Section extends Row {
   element: HTMLElement;
 }
 
-export default function SectionNav({ out, doc, mode, heads, name, onActive, jump, openOutline, onStep }: Props) {
+export default function SectionNav({ out, doc, mode, heads, name, onActive, jump, openOutline, onStep, label }: Props) {
   const [current, setCurrent] = useState<Head>();
   const [canPrev, setCanPrev] = useState(false);
   const [canNext, setCanNext] = useState(false);
@@ -186,7 +188,7 @@ export default function SectionNav({ out, doc, mode, heads, name, onActive, jump
       </button>
       <button type="button" class="pv-section-current" ref={outline} aria-label={`Open Outline: ${title}`} title={title} aria-haspopup="dialog"
         onBlur={() => setFocusRequest(undefined)} onClick={(ev) => openOutline(ev.currentTarget)}>
-        <Icon n="toc" /><span>{title}</span>
+        {label === undefined ? <><Icon n="toc" /><span>{title}</span></> : <span>{label || title}</span>}
       </button>
       <button type="button" aria-label="Next section" aria-disabled={!canNext} onClick={() => step.current?.(1)}>
         <Icon n="chevr" />

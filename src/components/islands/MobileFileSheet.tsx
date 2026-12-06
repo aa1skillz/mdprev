@@ -153,7 +153,7 @@ export default function MobileFileSheet(p: Props) {
     <div class="pv-file-body" id="pv-file-body" ref={body} onScroll={(ev) => updateFade(ev.currentTarget)} role={face === 'template' ? undefined : 'tabpanel'}
       aria-labelledby={face === 'template' ? undefined : 'pv-file-tab-' + face}>
       {face === 'file' && <div class="pv-key-grid pv-file-grid">
-        {action('Present', p.present, { icon: 'play', retain: true, class: 'pv-file-present' })}
+        {action('Present', p.present, { icon: 'play', retain: true })}
         {action('Documents', p.documents, { icon: 'phoneCopy', retain: true })}
         {action('New tab', !p.workspace && p.newTab, { icon: 'fplus', disabled: !p.editable })}
         <button type="button" ref={templates} disabled={p.workspace || !p.editable} onClick={() => setFace('template')}>

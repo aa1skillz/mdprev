@@ -42,7 +42,9 @@ test('Try a sample opens Read and the tab restores Read after reload', async ({ 
   await page.goto('/app/');
   await page.getByRole('button', { name: 'Try a sample' }).click();
   await expect(page.locator('.pv')).toHaveAttribute('data-sview', 'pv');
-  await expect(page.getByRole('note').filter({ hasText: 'SAMPLE' })).toBeVisible();
+  const sample = page.locator('.pv-compact-sample');
+  await expect(sample).toBeVisible();
+  await expect(sample).toHaveText('Sample');
   await expect.poll(() => page.evaluate(() => localStorage.getItem('mdprev-md-tabs'))).toContain('"view":"pv"');
   await page.reload();
   await expect(page.locator('.pv')).toHaveAttribute('data-sview', 'pv');
